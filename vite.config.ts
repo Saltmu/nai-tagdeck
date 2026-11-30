@@ -37,6 +37,10 @@ function cspPlugin(): Plugin {
 }
 
 const PRECACHE_EXCLUDE = new Set(['sitemap.xml', 'robots.txt']);
+
+export function isPrecacheExcludedPublicFile(name: string): boolean {
+  return PRECACHE_EXCLUDE.has(name) || name.startsWith('models/');
+}
 const PRECACHE_CHUNK_EXCLUDE_RE = /(?:^|\/)(?:group\d+-shard\d+of\d+|model\.min)[^/]*\.js$/;
 
 export function isPrecacheExcludedChunk(name: string): boolean {
@@ -90,7 +94,7 @@ export function buildSwAsset({ bundle, publicFiles, template }: SwBuildInput): {
         : new TextDecoder().decode(tutorialEntry.source)
       : '';
   const precachePublicNames = Object.keys(publicFiles)
-    .filter((name) => !PRECACHE_EXCLUDE.has(name))
+    .filter((name) => !isPrecacheExcludedPublicFile(name))
     .sort();
   // ページ本体は一覧に入れない。インストール時の別リクエストにすると、埋め込みと違う HTML を掴む。
   const precache = [

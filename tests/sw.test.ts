@@ -202,6 +202,7 @@ describe('Vite build swPlugin integration', () => {
     expect(first.precache).not.toContain('./index.html');
     expect(first.precache).not.toContain('./');
     expect(first.precache).not.toContain('./sitemap.xml');
+    expect(first.precache.some((entry) => entry.startsWith('./models/'))).toBe(false);
     expect(first.offlineHtml).toBe(first.html);
     const deployBase = 'https://shishio.x0.to/nai-tagdeck/';
     const refs = [...first.offlineHtml.matchAll(/\b(?:src|href)="(\.\/[^"]+)"/g)].map((match) => match[1] ?? '');
