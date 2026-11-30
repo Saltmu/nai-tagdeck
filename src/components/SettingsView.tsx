@@ -126,7 +126,7 @@ export function SettingsView({
           ))}
         </fieldset>
         <p className="hint">
-          生成画像は外部サーバーへ送信されず、ブラウザ内（TensorFlow.js / nsfwjs）だけで判定します。初回のみ選択したモデルのデータを読み込みます。
+          生成画像は外部サーバーへ送信されず、ブラウザ内（TensorFlow.js / nsfwjs / nsfw-detector-android）だけで判定します。初回のみ各モデルのデータを読み込みます。
         </p>
       </section>
       <section className="card" aria-label="使い方">
@@ -206,6 +206,7 @@ export function SettingsView({
         <p className="hint">健全性チェック機能は以下のオープンソースソフトウェアを利用しています。判定結果は AI による目安であり、各 SNS の規約適合を保証するものではありません。</p>
         <ul className="license-list">
           <li><strong>infinitered/nsfwjs</strong> — MIT License (© Infinite Red, Inc.)</li>
+          <li><strong>nipunru/nsfw-detector-android</strong> — MIT License (© nipunru)</li>
           <li><strong>TensorFlow.js</strong> — Apache License 2.0 (© Google LLC)</li>
         </ul>
       </section>

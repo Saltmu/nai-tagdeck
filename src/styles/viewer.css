@@ -533,11 +533,21 @@
 /* ---- viewer safety (NSFW check) ---- */
 .viewer-safety {
   display: grid;
-  gap: 0.35rem;
+  gap: 0.45rem;
   padding: 0.45rem 0.6rem;
   background: var(--surface-2);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
+}
+
+.viewer-safety-section {
+  display: grid;
+  gap: 0.3rem;
+}
+
+.viewer-safety-section-sub {
+  padding-top: 0.4rem;
+  border-top: 1px solid var(--border);
 }
 
 .viewer-safety-head {
@@ -582,7 +592,8 @@
   gap: 0.35rem 0.6rem;
 }
 
-.viewer-safety-row.is-safe {
+.viewer-safety-row.is-safe,
+.viewer-safety-row.is-binary {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
