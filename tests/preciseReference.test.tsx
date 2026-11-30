@@ -432,7 +432,7 @@ describe('ギャラリー ⋯ メニュー・ImageViewer 導線・URL 寿命と�
     await vi.waitFor(() => expect(container.querySelector('dialog.viewer')).not.toBeNull());
     vi.useFakeTimers();
     try {
-      await click(buttonByText('削除', container.querySelector('.viewer-toolbar')!));
+      await click(buttonByText('削除', container.querySelector('.viewer-overlay-actions')!));
       await act(async () => {
         vi.advanceTimersByTime(1000);
       });
@@ -453,6 +453,7 @@ describe('ギャラリー ⋯ メニュー・ImageViewer 導線・URL 寿命と�
     await click(container.querySelector<HTMLButtonElement>('.thumb-btn')!);
     await vi.waitFor(() => expect(container.querySelector('dialog.viewer')).not.toBeNull());
 
+    await click(buttonByText('その他の操作', container.querySelector('dialog.viewer')!));
     await click(buttonByText('参照に使う', container.querySelector('dialog.viewer')!));
     await vi.waitFor(() => {
       expect(container.querySelector('.reference-thumb')).not.toBeNull();

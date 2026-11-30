@@ -120,6 +120,7 @@ export default function App({ onResetAll }: { onResetAll: () => void }) {
   const inpaint = useInpaintSession();
   const generator = useGenerator(imageStore.add, () => anlas.refresh());
   const [tab, setTab] = useState<Tab>('editor');
+  const [disclaimerScrollSeq, setDisclaimerScrollSeq] = useState(0);
   const lastWorkbenchTabRef = useRef<'editor' | 'generate'>('editor');
   const selectTab = useCallback((next: Tab) => {
     if (next === 'editor' || next === 'generate') {
@@ -248,6 +249,10 @@ export default function App({ onResetAll }: { onResetAll: () => void }) {
     commitAll: tabSync.commitAll,
   });
   const openSettings = useCallback(() => setTab('settings'), []);
+  const openDisclaimer = useCallback(() => {
+    setTab('settings');
+    setDisclaimerScrollSeq((n) => n + 1);
+  }, []);
   const toggleSettings = useCallback(() => {
     setTab((current) => (current === 'settings' ? lastWorkbenchTabRef.current : 'settings'));
   }, []);
@@ -552,6 +557,7 @@ export default function App({ onResetAll }: { onResetAll: () => void }) {
               nsfwCheckEnabled={settings.nsfwCheckEnabled}
               nsfwModel={settings.nsfwModel}
               onInpaint={(img) => { void handleStartInpaintFromImage(img); }}
+              onOpenDisclaimer={openDisclaimer}
             />
             {/* プロンプト・生成設定・参照画像は下部のドックにまとめ、画像を広く見せる */}
             <GenerateDock
@@ -647,6 +653,7 @@ export default function App({ onResetAll }: { onResetAll: () => void }) {
                 reloadCount={tabSync.reloadCount}
                 onOpenDictionary={openDictionary}
                 dictionaryCount={dictionary.entries.length}
+                scrollToDisclaimerSeq={disclaimerScrollSeq}
               />
             </Suspense>
           </ChunkErrorBoundary>
