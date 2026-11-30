@@ -80,8 +80,7 @@ export function ImageViewer({
     setSeedApplied(false);
     setRemoveArmed(false);
     setMoreOpen(false);
-    setZoomView(INITIAL_VIEW);
-  }, [image]);
+  }, [image.id]);
 
   useEffect(() => {
     setRemoveReady(false);

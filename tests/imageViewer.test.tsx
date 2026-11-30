@@ -405,6 +405,10 @@ describe('ImageViewer overlay UI, prompts and parameters', () => {
     // 拡大
     await act(async () => zoomIn.click());
     expect(zoomReset.textContent).toBe('125%');
+
+    // ピン留め等で同じ画像のオブジェクト参照が差し替わってもズーム表示がリセットされない
+    await renderViewer(image({ pinned: true, downloaded: true }));
+    expect(zoomReset.textContent).toBe('125%');
   });
 
   it('expands the safety mini bar on tap and opens the disclaimer from the link', async () => {
