@@ -2,7 +2,9 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { GeneratedImage } from '../hooks/useImages';
 import { modeLabel, samplerLabel } from '../lib/generation';
 import { CheckIcon, CloseIcon, DownloadIcon, LockIcon, NextIcon, PinIcon, PrevIcon, TrashIcon } from './icons';
+import type { NsfwModelId } from '../types';
 import { ViewerPromptDetails } from './ViewerPromptDetails';
+import { ViewerSafetyPanel } from './ViewerSafetyPanel';
 import { ViewerZoomStage } from './ViewerZoomStage';
 
 interface Props {
@@ -19,6 +21,8 @@ interface Props {
   onImportPrompt?: () => void;
   onUseAsReference?: () => void;
   onInpaint?: () => void;
+  nsfwCheckEnabled?: boolean;
+  nsfwModel?: NsfwModelId;
 }
 
 const VIEWER_STATE = 'naiTagdeckViewer';
@@ -30,7 +34,7 @@ const COPY_MS = 1500;
 
 export { imageFileName } from '../lib/imageFileName';
 
-export function ImageViewer({ image, hasPrev, hasNext, onPrev, onNext, onClose, onRemove, onUseSeed, onDownload, onTogglePin, onImportPrompt, onUseAsReference, onInpaint }: Props) {
+export function ImageViewer({ image, hasPrev, hasNext, onPrev, onNext, onClose, onRemove, onUseSeed, onDownload, onTogglePin, onImportPrompt, onUseAsReference, onInpaint, nsfwCheckEnabled = true, nsfwModel = 'MobileNetV2' }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [seedApplied, setSeedApplied] = useState(false);
   // 削除は1回目で確認状態にし、2回目で実行する。連打で消えないよう、確認状態になってから
@@ -199,6 +203,7 @@ export function ImageViewer({ image, hasPrev, hasNext, onPrev, onNext, onClose, 
               <button type="button" className="btn btn-small" onClick={onInpaint}>インペイント</button>
             )}
           </div>
+          <ViewerSafetyPanel image={image} enabled={nsfwCheckEnabled} model={nsfwModel} />
           <details className="viewer-params">
             <summary>パラメータ</summary>
             <dl className="viewer-meta">

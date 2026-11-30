@@ -60,9 +60,16 @@ export type WeightSyntax = 'numeric' | 'brace';
 /** 外観テーマの選択。'system' は OS 設定に追従する。 */
 export type ThemePreference = 'system' | 'light' | 'dark';
 
+/** NSFW 判定（モデルB: nsfwjs）で使用するモデル種別。 */
+export type NsfwModelId = 'MobileNetV2' | 'MobileNetV2Mid' | 'InceptionV3';
+
 export interface Settings {
   weightSyntax: WeightSyntax;
   /** キャラクタープロンプトごとのネガティブ。全体のネガティブは Workspace.negative に持つ。 */
   characterNegativePrompt: string;
   theme: ThemePreference;
+  /** 画像詳細画面を開いた際に NSFW 判定を自動実行するか。 */
+  nsfwCheckEnabled: boolean;
+  /** NSFW 判定に使用するモデル種別。 */
+  nsfwModel: NsfwModelId;
 }

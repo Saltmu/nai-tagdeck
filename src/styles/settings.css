@@ -169,3 +169,28 @@ textarea {
   font-weight: 600;
 }
 
+.safety-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.6rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.safety-toggle input {
+  accent-color: var(--accent);
+}
+
+.theme-picker:disabled {
+  opacity: 0.55;
+}
+
+.license-list {
+  margin: 0.4rem 0 0;
+  padding-left: 1.2rem;
+  font-size: var(--text-sm);
+  color: var(--muted);
+  display: grid;
+  gap: 0.2rem;
+}

@@ -1,5 +1,6 @@
 import { lazy, Suspense, type CSSProperties, useEffect, useId, useRef, useState } from 'react';
 import type { GeneratedImage } from '../hooks/useImages';
+import type { NsfwModelId } from '../types';
 import { downloadBlob, downloadUrl, timeStamp } from '../lib/browser';
 import { imageFileName } from '../lib/imageFileName';
 import { MAX_IMAGE_HISTORY_COUNT, summarizeImageHistory } from '../lib/imageHistory';
@@ -30,6 +31,8 @@ interface Props {
   onReadPng: (source: PromptSource) => void;
   onUseAsReference?: (image: GeneratedImage) => void;
   onInpaint?: (image: GeneratedImage) => void;
+  nsfwCheckEnabled?: boolean;
+  nsfwModel?: NsfwModelId;
 }
 
 /** 先頭（最新）の1枚は全幅で大きく見せる。その幅の上限を縦横比から決めるため --ar を渡す。 */
@@ -56,6 +59,8 @@ export function Gallery({
   onReadPng,
   onUseAsReference,
   onInpaint,
+  nsfwCheckEnabled = true,
+  nsfwModel = 'MobileNetV2',
 }: Props) {
   const dialogs = useDialogs();
   const id = useId();
@@ -494,6 +499,8 @@ export function Gallery({
           <Suspense fallback={null}>
             <ImageViewer
               image={openImage}
+              nsfwCheckEnabled={nsfwCheckEnabled}
+              nsfwModel={nsfwModel}
               hasPrev={visibleOpenIndex > 0}
               hasNext={visibleOpenIndex >= 0 && visibleOpenIndex < visibleImages.length - 1}
               onPrev={() => setOpenId(visibleImages[visibleOpenIndex - 1]?.id ?? null)}

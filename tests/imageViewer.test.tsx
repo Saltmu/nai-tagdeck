@@ -113,11 +113,13 @@ describe('ImageViewer prompts and parameters', () => {
     const sideChildren = [...side.children];
     const toolbarIdx = sideChildren.findIndex((el) => el.classList.contains('viewer-toolbar'));
     const actionsIdx = sideChildren.findIndex((el) => el.classList.contains('viewer-actions'));
+    const safetyIdx = sideChildren.findIndex((el) => el.classList.contains('viewer-safety'));
     const paramsEl = side.querySelector<HTMLDetailsElement>('details.viewer-params')!;
     const paramsIdx = sideChildren.indexOf(paramsEl);
     expect(toolbarIdx).toBe(0);
     expect(actionsIdx).toBe(1);
-    expect(paramsIdx).toBe(2);
+    expect(safetyIdx).toBe(2);
+    expect(paramsIdx).toBe(3);
     expect(paramsEl.open).toBe(false);
 
     const text = container.textContent ?? '';
