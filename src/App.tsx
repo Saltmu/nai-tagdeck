@@ -42,7 +42,7 @@ import { BrandIcon, BrandWordmark, EditIcon, SettingsIcon, SparkleIcon } from '.
 import { copyText } from './lib/browser';
 import { applyTheme } from './lib/theme';
 import type { WorkspaceAction } from './lib/workspace';
-import type { ThemePreference, WeightSyntax } from './types';
+import type { NsfwModelId, ThemePreference, WeightSyntax } from './types';
 
 // 初期表示に不要なサブ画面・モーダルは、タブやダイアログを開くときだけ読む。
 const DictionaryView = lazy(() => import('./components/DictionaryView').then((m) => ({ default: m.DictionaryView })));
@@ -391,6 +391,14 @@ export default function App({ onResetAll }: { onResetAll: () => void }) {
     (theme: ThemePreference) => updateSettings({ theme }),
     [updateSettings],
   );
+  const handleNsfwCheckEnabledChange = useCallback(
+    (nsfwCheckEnabled: boolean) => updateSettings({ nsfwCheckEnabled }),
+    [updateSettings],
+  );
+  const handleNsfwModelChange = useCallback(
+    (nsfwModel: NsfwModelId) => updateSettings({ nsfwModel }),
+    [updateSettings],
+  );
   const handleSyntaxChange = useCallback(
     (weightSyntax: WeightSyntax) => updateSettings({ weightSyntax }),
     [updateSettings],
@@ -541,6 +549,8 @@ export default function App({ onResetAll }: { onResetAll: () => void }) {
               onPickPng={promptImport.pickPng}
               onReadPng={promptImport.openPromptImport}
               onUseAsReference={handleUseAsReference}
+              nsfwCheckEnabled={settings.nsfwCheckEnabled}
+              nsfwModel={settings.nsfwModel}
               onInpaint={(img) => { void handleStartInpaintFromImage(img); }}
             />
             {/* プロンプト・生成設定・参照画像は下部のドックにまとめ、画像を広く見せる */}
@@ -624,6 +634,10 @@ export default function App({ onResetAll }: { onResetAll: () => void }) {
                 notify={show}
                 theme={settings.theme}
                 onThemeChange={handleThemeChange}
+                nsfwCheckEnabled={settings.nsfwCheckEnabled}
+                onNsfwCheckEnabledChange={handleNsfwCheckEnabledChange}
+                nsfwModel={settings.nsfwModel}
+                onNsfwModelChange={handleNsfwModelChange}
                 getBackup={getBackup}
                 onImportBackup={importBackup}
                 onResetAll={onResetAll}

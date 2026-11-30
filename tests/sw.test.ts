@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import vm from 'node:vm';
 import { build as viteBuild, type Plugin } from 'vite';
 import { describe, expect, it, vi } from 'vitest';
-import { buildSwAsset, CSP_HEADER, CSP_META, type SwBuildInput } from '../vite.config';
+import { buildSwAsset, CSP_HEADER, CSP_META, isPrecacheExcludedChunk, type SwBuildInput } from '../vite.config';
 
 const template = readFileSync(resolve('src/sw-template.js'), 'utf-8');
 const PAGE_HTML = '<!doctype html><script src="./assets/index-aaaa1111.js"></script><title>v1</title>';
@@ -247,8 +247,14 @@ describe('Vite build swPlugin integration', () => {
       expect(built.chunkCode.get(name!) ?? '').toContain(marker);
       expect(entryCode).not.toContain(marker);
     }
+    const excludedModelChunks = built.chunkNames.filter((name) => isPrecacheExcludedChunk(name));
+    expect(excludedModelChunks.length).toBeGreaterThan(0);
     for (const name of built.chunkNames) {
-      expect(built.precache).toContain(`./${name}`);
+      if (isPrecacheExcludedChunk(name)) {
+        expect(built.precache).not.toContain(`./${name}`);
+      } else {
+        expect(built.precache).toContain(`./${name}`);
+      }
     }
   });
 });

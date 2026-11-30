@@ -37,6 +37,11 @@ function cspPlugin(): Plugin {
 }
 
 const PRECACHE_EXCLUDE = new Set(['sitemap.xml', 'robots.txt']);
+const PRECACHE_CHUNK_EXCLUDE_RE = /(?:^|\/)(?:group\d+-shard\d+of\d+|model\.min)[^/]*\.js$/;
+
+export function isPrecacheExcludedChunk(name: string): boolean {
+  return PRECACHE_CHUNK_EXCLUDE_RE.test(name);
+}
 
 export type SwBundleEntry =
   | { type: 'chunk'; code: string }
@@ -90,7 +95,7 @@ export function buildSwAsset({ bundle, publicFiles, template }: SwBuildInput): {
   // ページ本体は一覧に入れない。インストール時の別リクエストにすると、埋め込みと違う HTML を掴む。
   const precache = [
     ...bundleNames
-      .filter((name) => name !== 'index.html' && name !== 'tutorial/index.html')
+      .filter((name) => name !== 'index.html' && name !== 'tutorial/index.html' && !isPrecacheExcludedChunk(name))
       .map((name) => `./${name}`),
     ...precachePublicNames.map((name) => `./${name}`),
   ];

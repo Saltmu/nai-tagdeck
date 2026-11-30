@@ -530,4 +530,122 @@
   }
 }
 
+/* ---- viewer safety (NSFW check) ---- */
+.viewer-safety {
+  display: grid;
+  gap: 0.35rem;
+  padding: 0.45rem 0.6rem;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
 
+.viewer-safety-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+.viewer-safety-title {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.viewer-safety-model {
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.viewer-safety-status {
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+.viewer-safety-rows {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.viewer-safety-rows.is-loading {
+  opacity: 0.65;
+}
+
+.viewer-safety-row {
+  display: grid;
+  gap: 0.35rem 0.6rem;
+}
+
+.viewer-safety-row.is-safe {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.viewer-safety-row.is-nsfw {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.viewer-safety-item {
+  display: grid;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.viewer-safety-item-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem;
+  font-size: var(--text-xs);
+  line-height: 1.2;
+}
+
+.viewer-safety-label {
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.viewer-safety-pct {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  flex: none;
+}
+
+.viewer-safety-bar {
+  height: 5px;
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.viewer-safety-fill {
+  display: block;
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  transition: width 0.2s ease;
+}
+
+.viewer-safety-item.is-warn .viewer-safety-fill {
+  background: var(--weighted);
+}
+
+.viewer-safety-item.is-danger .viewer-safety-fill {
+  background: var(--danger);
+}
+
+.viewer-safety-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: var(--text-xs);
+  color: var(--danger);
+}

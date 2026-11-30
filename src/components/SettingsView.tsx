@@ -7,7 +7,8 @@ import type { Backup, BackupImportMode } from '../lib/backup';
 import { BookIcon, NextIcon } from './icons';
 import { DangerZone } from './DangerZone';
 import { tutorialUrl } from '../lib/tutorialLinks';
-import type { ThemePreference } from '../types';
+import { NSFW_MODEL_OPTIONS } from '../lib/nsfwCheck';
+import type { NsfwModelId, ThemePreference } from '../types';
 
 const THEME_OPTIONS: Array<{ value: ThemePreference; label: string; hint: string }> = [
   { value: 'system', label: 'システム連動', hint: 'OS の設定に合わせます' },
@@ -31,6 +32,10 @@ interface Props {
   reloadCount?: number;
   onOpenDictionary?: () => void;
   dictionaryCount?: number;
+  nsfwCheckEnabled?: boolean;
+  onNsfwCheckEnabledChange?: (enabled: boolean) => void;
+  nsfwModel?: NsfwModelId;
+  onNsfwModelChange?: (model: NsfwModelId) => void;
 }
 
 export function SettingsView({
@@ -48,6 +53,10 @@ export function SettingsView({
   reloadCount = 0,
   onOpenDictionary,
   dictionaryCount,
+  nsfwCheckEnabled = true,
+  onNsfwCheckEnabledChange,
+  nsfwModel = 'MobileNetV2',
+  onNsfwModelChange,
 }: Props) {
   return (
     <div className="settings">
@@ -89,6 +98,36 @@ export function SettingsView({
           ))}
         </fieldset>
         <p className="hint">切り替えるとすぐに画面へ反映され、自動保存されます。システム連動は OS のライト／ダーク設定に合わせます。</p>
+      </section>
+      <section className="card" aria-labelledby="nsfw-check-title">
+        <h2 id="nsfw-check-title" className="card-title">健全性チェック（NSFW 判定）</h2>
+        <label className="safety-toggle">
+          <input
+            type="checkbox"
+            checked={nsfwCheckEnabled}
+            onChange={(e) => onNsfwCheckEnabledChange?.(e.target.checked)}
+          />
+          <span>画像の詳細画面を開いたときに自動判定する</span>
+        </label>
+        <fieldset className="theme-picker" disabled={!nsfwCheckEnabled}>
+          <legend className="visually-hidden">判定モデル</legend>
+          {NSFW_MODEL_OPTIONS.map((option) => (
+            <label key={option.id} className="theme-option">
+              <input
+                type="radio"
+                name="nsfw-model"
+                value={option.id}
+                checked={nsfwModel === option.id}
+                onChange={() => onNsfwModelChange?.(option.id)}
+              />
+              <span className="theme-option-label">{option.shortLabel}</span>
+              <span className="theme-option-hint">{option.hint}</span>
+            </label>
+          ))}
+        </fieldset>
+        <p className="hint">
+          生成画像は外部サーバーへ送信されず、ブラウザ内（TensorFlow.js / nsfwjs）だけで判定します。初回のみ選択したモデルのデータを読み込みます。
+        </p>
       </section>
       <section className="card" aria-label="使い方">
         <h2 className="card-title">使い方</h2>
@@ -162,6 +201,14 @@ export function SettingsView({
         reloadCount={reloadCount}
       />
       <DangerZone onReset={onResetAll} />
+      <section className="card" aria-labelledby="oss-license-title">
+        <h2 id="oss-license-title" className="card-title">ライセンス（オープンソースソフトウェア）</h2>
+        <p className="hint">健全性チェック機能は以下のオープンソースソフトウェアを利用しています。判定結果は AI による目安であり、各 SNS の規約適合を保証するものではありません。</p>
+        <ul className="license-list">
+          <li><strong>infinitered/nsfwjs</strong> — MIT License (© Infinite Red, Inc.)</li>
+          <li><strong>TensorFlow.js</strong> — Apache License 2.0 (© Google LLC)</li>
+        </ul>
+      </section>
       <section className="card" aria-labelledby="disclaimer-title">
         <h2 id="disclaimer-title" className="card-title">免責事項</h2>
         <p className="hint">本ツールはNovelAIの非公式ツールであり、NovelAIの運営元による提供・承認を受けたものではありません。動作や生成結果を保証するものではなく、NovelAIの仕様変更などにより利用できなくなる場合があります。</p>
