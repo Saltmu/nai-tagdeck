@@ -94,12 +94,8 @@ function decodeImageElement(blob: Blob): Promise<{ image: HTMLImageElement; revo
 }
 
 async function runDefaultAndroidClassification(blob: Blob): Promise<AndroidNsfwCheckResult> {
-  const [tf, model, decoded] = await Promise.all([
-    import('@tensorflow/tfjs'),
-    loadAndroidModel(),
-    decodeImageElement(blob),
-  ]);
-  const { image, revoke } = decoded;
+  const [tf, model] = await Promise.all([import('@tensorflow/tfjs'), loadAndroidModel()]);
+  const { image, revoke } = await decodeImageElement(blob);
   try {
     const outputTensor = tf.tidy(() => {
       const pixels = tf.browser.fromPixels(image, 3);
