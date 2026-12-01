@@ -43,7 +43,6 @@ describe('CategorySection collapsed unmounting', () => {
           isKnown={() => true}
           onCopy={vi.fn()}
           notify={vi.fn()}
-          onRegister={vi.fn()}
         />,
       ),
     );
@@ -77,7 +76,6 @@ describe('CategorySection collapsed unmounting', () => {
           isKnown={() => true}
           onCopy={vi.fn()}
           notify={vi.fn()}
-          onRegister={vi.fn()}
           interactions
         />,
       ),

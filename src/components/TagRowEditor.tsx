@@ -3,7 +3,7 @@ import type { CategoryKey, PromptCategoryKey, TargetId, WorkTag, WorkspaceCatego
 import { isImeComposing } from '../lib/browser';
 import { CATEGORY_KEYS, categoryLabel } from '../lib/categories';
 import { splitInteraction } from '../lib/interaction';
-import type { RegisterTagDraft } from './RegisterTagDialog';
+import type { RegisterTagDraft } from '../hooks/useTagRegistration';
 import type { MoveTargetGroup } from './TagRow';
 import { CheckIcon, CloseIcon } from './icons';
 

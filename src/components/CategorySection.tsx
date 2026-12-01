@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Dispatch } from 'react';
-import type { CategoryKey, DictEntry, PromptCategoryKey, TargetId, WeightSyntax, WorkTag, WorkspaceCategoryKey } from '../types';
+import type { DictEntry, PromptCategoryKey, TargetId, WeightSyntax, WorkTag, WorkspaceCategoryKey } from '../types';
 import { BASE, type WorkspaceAction } from '../lib/workspace';
 import { categoryLabel, CHARACTER_CATEGORY_KEYS, PROMPT_CATEGORY_KEYS } from '../lib/categories';
 import { buildCategoryPrompt, parseTagList } from '../lib/prompt';
@@ -7,7 +7,7 @@ import { useCategoryOpen } from '../hooks/useCategoryOpen';
 import { normalize } from '../lib/tagText';
 import { isTagFilterActive, buildTagAliasMap, resolveTagAliases, visibleWorkTags, type TagFilter } from '../lib/tagSearch';
 import type { PromptTagCategory } from '../lib/tagClassification';
-import type { RegisterTagDraft } from './RegisterTagDialog';
+import type { RegisterTagDraft } from '../hooks/useTagRegistration';
 import { TagRow, type MoveTargetGroup } from './TagRow';
 import { TagInput, type TagInputDraft } from './TagInput';
 import { CheckIcon, CopyIcon, PasteIcon, SortIcon, ToggleAllIcon } from './icons';
@@ -29,7 +29,6 @@ interface Props {
   isKnown: (tag: string) => boolean;
   onCopy: (text: string, label: string) => void;
   notify: (message: string) => void;
-  onRegister?: (tag: WorkTag, category: CategoryKey) => void;
   onSaveDictionary?: (draft: RegisterTagDraft) => Promise<string | null>;
   /** 先頭に並べる択一ボタン（キャラの girl / boy / other など）。押し直すと外す。 */
   quickPicks?: readonly string[];

@@ -343,13 +343,6 @@
   cursor: pointer;
 }
 
-.tag-edit-move-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.4rem;
-}
-
 .tag-edit-move-note {
   flex-basis: 100%;
   margin: 0;
@@ -381,11 +374,6 @@
 .tag-edit-move {
   min-width: 0;
   max-width: 100%;
-}
-
-/* 編集行の移動は折りたたみに入れる。入力と✓／×の行とは別行にする */
-.tag-edit-move-details {
-  flex-basis: 100%;
 }
 
 .tag-edit-hint {

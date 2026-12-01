@@ -24,7 +24,6 @@ async function paste(readText: () => Promise<string>) {
         syntax="numeric"
         isKnown={() => false}
         onCopy={() => {}}
-        onRegister={() => {}}
         notify={notify}
       />,
     ));

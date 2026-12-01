@@ -24,7 +24,6 @@ import type { PeerCharacterCenter } from './CharacterCenterPicker';
 import { EditorTabs } from './EditorTabs';
 import { PresetBar } from './PresetBar';
 import { TagFilterBar } from './TagFilterBar';
-import { RegisterTagDialog } from './RegisterTagDialog';
 import type { PromptSource } from './PromptImportDialog';
 import { useDialogs } from './Dialogs';
 import type { PresetStore } from '../hooks/usePresets';
@@ -92,7 +91,7 @@ export function Editor({
     suggestions: baseSuggestions,
   } = useUnclassifiedSuggestions(workspace.base.unclassified, vectorIndex, PROMPT_CATEGORY_KEYS);
 
-  const { registering, register, closeRegistration, saveRegistration, upsertFromEditor } = useTagRegistration({
+  const { upsertFromEditor } = useTagRegistration({
     entries: dictionary.entries,
     save: dictionary.save,
     notify,
@@ -191,7 +190,7 @@ export function Editor({
   const panelId = `${id}-panel`;
 
   const { dragging, dropProps } = usePngDrop({
-    enabled: !!onPickPng && !!onReadPng && !registering,
+    enabled: !!onPickPng && !!onReadPng,
     onDropFile: (source) => onReadPng?.(source),
     onMultipleFiles: () => notify('PNG を1枚ずつドロップしてください'),
   });
@@ -244,7 +243,6 @@ export function Editor({
             isKnown={isKnown}
             onCopy={onCopy}
             notify={notify}
-            onRegister={register}
             onSaveDictionary={upsertFromEditor}
             characterNegative={characterNegative}
             onCharacterNegativeChange={onCharacterNegativeChange}
@@ -263,7 +261,6 @@ export function Editor({
             isKnown={isKnown}
             onCopy={onCopy}
             notify={notify}
-            onRegister={register}
             onSaveDictionary={upsertFromEditor}
             sharedNegative={characterNegative}
             onPoseAdded={handlePoseAdded}
@@ -288,7 +285,6 @@ export function Editor({
                 isKnown={isKnown}
                 onCopy={onCopy}
                 notify={notify}
-                onRegister={register}
                 onSaveDictionary={upsertFromEditor}
                 quickPicks={key === 'quality' ? QUALITY_PICKS : undefined}
                 quickPicksMode="many"
@@ -305,15 +301,6 @@ export function Editor({
       <p className="hint">
         保存 {characters.length}/{MAX_CHARACTERS} · 生成対象 {enabledCount}/{MAX_ENABLED_CHARACTERS}
       </p>
-      {registering && (
-        <RegisterTagDialog
-          tag={registering.tag.tag}
-          category={registering.category}
-          weight={registering.tag.weight}
-          onClose={closeRegistration}
-          onSave={saveRegistration}
-        />
-      )}
     </div>
   );
 }
