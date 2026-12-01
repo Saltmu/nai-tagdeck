@@ -74,13 +74,13 @@
 .editor-tab {
   flex: 0 0 auto;
   max-width: 10rem;
-  padding: 0.45rem 0.85rem;
+  padding: 0.38rem 0.8rem;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface-2);
+  border-radius: var(--radius-md);
+  background: var(--surface);
   color: var(--muted);
   font: inherit;
   font-weight: 600;
@@ -89,8 +89,8 @@
 
 .editor-tab[aria-selected='true'] {
   border-color: var(--accent);
-  background: var(--accent);
-  color: var(--accent-text);
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 
 .editor-tab.is-off:not([aria-selected='true']) {

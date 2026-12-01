@@ -7,6 +7,7 @@ import { useCategoryOpen } from '../hooks/useCategoryOpen';
 import { normalize } from '../lib/tagText';
 import { isTagFilterActive, buildTagAliasMap, resolveTagAliases, visibleWorkTags, type TagFilter } from '../lib/tagSearch';
 import type { PromptTagCategory } from '../lib/tagClassification';
+import type { RegisterTagDraft } from './RegisterTagDialog';
 import { TagRow, type MoveTargetGroup } from './TagRow';
 import { TagInput, type TagInputDraft } from './TagInput';
 import { CheckIcon, CopyIcon, PasteIcon, SortIcon, ToggleAllIcon } from './icons';
@@ -28,7 +29,8 @@ interface Props {
   isKnown: (tag: string) => boolean;
   onCopy: (text: string, label: string) => void;
   notify: (message: string) => void;
-  onRegister: (tag: WorkTag, category: CategoryKey) => void;
+  onRegister?: (tag: WorkTag, category: CategoryKey) => void;
+  onSaveDictionary?: (draft: RegisterTagDraft) => Promise<string | null>;
   /** 先頭に並べる択一ボタン（キャラの girl / boy / other など）。押し直すと外す。 */
   quickPicks?: readonly string[];
   /** one: 1つだけ選ぶ（先頭に置く）／ many: それぞれ付け外しする。 */
@@ -60,7 +62,7 @@ export const CategorySection = memo(function CategorySection({
   isKnown,
   onCopy,
   notify,
-  onRegister,
+  onSaveDictionary,
   quickPicks,
   quickPicksMode = 'one',
   title,
@@ -161,12 +163,6 @@ export const CategorySection = memo(function CategorySection({
     (id: string) => dispatch({ type: 'remove', target, category, id }),
     [dispatch, target, category],
   );
-  const handleRegister = useCallback(
-    (tag: WorkTag) => {
-      if (category !== 'unclassified') onRegister(tag, category);
-    },
-    [onRegister, category],
-  );
   const handleMoveCategory = useCallback(
     (id: string, to: PromptCategoryKey) =>
       dispatch({ type: 'moveTag', fromTarget: target, fromCategory: 'unclassified', id, toTarget: target, toCategory: to }),
@@ -262,7 +258,9 @@ export const CategorySection = memo(function CategorySection({
             {open ? (
               filtering ? (
                 <span className="count">該当 {visibleTags.length}件</span>
-              ) : null
+              ) : (
+                <span className="count">{enabledCount}/{tags.length}</span>
+              )
             ) : (
               <span className="collapsed-summary">
                 {filtering ? (
@@ -378,8 +376,9 @@ export const CategorySection = memo(function CategorySection({
                     onWeight={handleWeight}
                     onEdit={handleEdit}
                     onRemove={handleRemove}
-                    canRegister={category !== 'unclassified' && !isKnown(t.tag)}
-                    onRegister={handleRegister}
+                    currentCategory={category}
+                    isKnown={isKnown(t.tag)}
+                    onSaveDictionary={onSaveDictionary}
                     moveDestinations={destinations}
                     suggestedCategory={suggestedCategory}
                     onMoveCategory={destinations ? handleMoveCategory : undefined}

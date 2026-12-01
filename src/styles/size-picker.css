@@ -27,9 +27,9 @@
 }
 
 .size-btn[aria-checked='true'] {
-  background: var(--surface);
+  border: 1px solid var(--accent);
+  background: var(--accent-soft);
   color: var(--accent);
-  box-shadow: var(--shadow);
 }
 
 /* 極小画面で生成フッターのボタン群が溢れないようサイズボタン幅を詰める */

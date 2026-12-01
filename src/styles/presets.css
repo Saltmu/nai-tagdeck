@@ -70,13 +70,18 @@
 .weight-control {
   display: flex;
   align-items: center;
+  gap: 0.22rem;
   flex: none;
 }
 
 .weight-control .weight {
-  width: 3.9rem;
-  border-radius: 0;
+  width: 3.7rem;
+  min-height: 32px;
+  padding: 0.15rem 0.25rem;
+  border-radius: var(--radius-sm);
   text-align: center;
+  color: var(--muted);
+  font-weight: 600;
   /* ブラウザ標準のスピンボタンは ± ボタンと重複するので隠す */
   appearance: textfield;
   -moz-appearance: textfield;
@@ -89,27 +94,23 @@
 }
 
 .step-btn {
+  display: inline-grid;
+  place-items: center;
   width: 32px;
-  min-height: 40px;
+  height: 32px;
   padding: 0;
   border: 1px solid var(--border);
-  background: var(--surface-2);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--muted);
+  font-weight: 700;
   cursor: pointer;
   touch-action: manipulation;
 }
 
-.step-btn:first-child {
-  border-right: 0;
-  border-radius: var(--radius-md) 0 0 var(--radius-md);
-}
-
-.step-btn:last-child {
-  border-left: 0;
-  border-radius: 0 var(--radius-md) var(--radius-md) 0;
-}
-
 .step-btn:hover:not(:disabled) {
-  background: var(--accent-soft);
+  background: var(--surface-2);
+  color: var(--text);
 }
 
 .step-btn:disabled {

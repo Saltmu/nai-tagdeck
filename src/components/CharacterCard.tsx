@@ -6,6 +6,7 @@ import { CHARACTER_CATEGORY_KEYS } from '../lib/categories';
 import { MAX_CHARACTERS, MAX_ENABLED_CHARACTERS } from '../lib/characterLimits';
 import { buildPrompt } from '../lib/prompt';
 import { CategorySection } from './CategorySection';
+import type { RegisterTagDraft } from './RegisterTagDialog';
 import { CharacterCenterPicker, type PeerCharacterCenter } from './CharacterCenterPicker';
 import { NumberField } from './NumberField';
 import { useDialogs } from './Dialogs';
@@ -23,7 +24,8 @@ interface Props {
   isKnown: (tag: string) => boolean;
   onCopy: (text: string, label: string) => void;
   notify: (message: string) => void;
-  onRegister: (tag: WorkTag, category: CategoryKey) => void;
+  onRegister?: (tag: WorkTag, category: CategoryKey) => void;
+  onSaveDictionary?: (draft: RegisterTagDraft) => Promise<string | null>;
   /** 個別指定がないキャラに付ける共通ネガティブ。 */
   sharedNegative: string;
   /** ポーズにタグを追加したとき（キャラ同士の動作なら相手にも付けるか尋ねる）。 */
@@ -53,6 +55,7 @@ export function CharacterCard({
   onCopy,
   notify,
   onRegister,
+  onSaveDictionary,
   sharedNegative,
   onPoseAdded,
   filter,
@@ -243,6 +246,7 @@ export function CharacterCard({
             onCopy={onCopy}
             notify={notify}
             onRegister={onRegister}
+              onSaveDictionary={onSaveDictionary}
             quickPicks={key === 'subject' ? CHARACTER_KINDS : undefined}
             title={key === 'subject' ? '被写体' : undefined}
             interactions={key === 'pose'}

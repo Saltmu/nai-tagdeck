@@ -108,16 +108,12 @@ it('shows the Japanese alias inline by default and moves a tag from the edit acc
   expect(aliasEl?.textContent).toBe('女の子 / おんなのこ');
   expect(aliasEl?.querySelector('mark')?.textContent).toBe('女の子 / おんなのこ');
 
-  // 編集モードを開いたとき: 移動は既定で閉じたアコーディオンに入り、入力のすぐ横には✓／×だけが並ぶ
+  // 編集モードを開いたとき: アコーディオンを廃止し、カテゴリ移動セレクトと移動ボタンをフラットに表示する
   const edit = container.querySelector<HTMLButtonElement>('button[aria-label="1girl を編集"]')!;
   await act(async () => edit.click());
   expect(container.querySelector('.tag-alias-edit')?.textContent).toContain('女の子 / おんなのこ');
   expect(container.querySelector('.tag-edit-hint')?.textContent).toBe('Enter で保存・Esc でキャンセル');
-  const details = container.querySelector<HTMLDetailsElement>('.tag-edit-move-details')!;
-  expect(details.open).toBe(false);
-  expect(details.querySelector('summary')?.textContent).toBe('カテゴリ移動');
-  // アコーディオンを開いてから select を変えただけでは移動せず、「移動」ボタン押下で onMoveTag が呼ばれる
-  await act(async () => { details.open = true; });
+  expect(container.querySelector('.tag-edit-move-details')).toBeNull();
   const select = container.querySelector<HTMLSelectElement>('.tag-edit-move')!;
   const moveButton = container.querySelector<HTMLButtonElement>('button[aria-label="1girl を移動"]')!;
   expect(select).not.toBeNull();
@@ -388,4 +384,53 @@ it('orders unclassified row controls like a normal row, with the suggestion and 
   });
   expect(order).toEqual(['tag-check', 'edit', 'weight', 'remove', 'suggest', 'move']);
   expect(container.querySelector('.tag-category-suggest')?.textContent).toBe('候補: 衣装');
+});
+
+it('supports inline dictionary registration with alias and category inside TagRowEditor without a separate row button', async () => {
+  const onSaveDictionary = vi.fn(async () => null);
+  await act(async () => root.render(
+    <ul>
+      <TagRow
+        tag={tag}
+        currentCategory="subject"
+        isKnown={false}
+        onSaveDictionary={onSaveDictionary}
+        onToggle={() => {}}
+        onWeight={() => {}}
+        onEdit={onEdit}
+        onRemove={onRemove}
+      />
+    </ul>,
+  ));
+
+  // タグ行の独立した辞書登録ボタンは廃止されている
+  expect(container.querySelector('button[aria-label$=" を辞書に登録"]')).toBeNull();
+
+  const edit = container.querySelector<HTMLButtonElement>('button[aria-label="1girl を編集"]')!;
+  await act(async () => edit.click());
+
+  const aliasInput = container.querySelector<HTMLInputElement>('input[aria-label="1girl の日本語名・読み"]')!;
+  const catSelect = container.querySelector<HTMLSelectElement>('select[aria-label="1girl の辞書登録カテゴリ"]')!;
+  expect(aliasInput).not.toBeNull();
+  expect(catSelect.value).toBe('subject');
+
+  await act(async () => {
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+    set?.call(aliasInput, '女の子 おんなのこ');
+    aliasInput.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await act(async () => {
+    catSelect.value = 'appearance';
+    catSelect.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+
+  const saveBtn = container.querySelector<HTMLButtonElement>('button[aria-label="保存"]')!;
+  await act(async () => saveBtn.click());
+
+  expect(onSaveDictionary).toHaveBeenCalledWith({
+    tag: '1girl',
+    alias: '女の子 おんなのこ',
+    category: 'appearance',
+    default_weight: 1,
+  });
 });
