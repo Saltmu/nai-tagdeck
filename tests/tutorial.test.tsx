@@ -111,7 +111,6 @@ describe('tutorial entry links', () => {
       return null;
     }
 
-    // jsdom の HTMLDialogElement.showModal モック
     HTMLDialogElement.prototype.showModal ??= function () {
       this.setAttribute('open', '');
     };
@@ -154,7 +153,7 @@ describe('tutorial entry links', () => {
 });
 
 describe('TutorialApp', () => {
-  it('completes the full flow without API calls or persistent storage writes', async () => {
+  it('completes phases 1 through 4 without API calls or persistent storage writes', async () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch');
     const setItemSpy = vi.spyOn(Storage.prototype, 'setItem');
 
@@ -162,6 +161,9 @@ describe('TutorialApp', () => {
       root.render(<TutorialApp initialSearch="" />);
     });
 
+    // フェーズ 1: 2 ペイン構成とトークン発行・登録
+    expect(container.querySelector('.tutorial-app-frame')).toBeTruthy();
+    expect(container.querySelector('.tutorial-coach-popover')).toBeTruthy();
     expect(container.textContent).toContain('夕暮れの街を歩く人物');
     clickButton('トークン発行から体験する');
     clickButton('Settings');
@@ -172,9 +174,11 @@ describe('TutorialApp', () => {
     clickButton('コピー');
     clickButton('練習用トークンを貼り付け');
     clickButton('保存');
+
+    // フェーズ 2: タグ編集（見本読込 → 日本語追加 → 重み調整 → 帽子 OFF → 生成）
     clickButton('タグの例と辞書を読み込む');
 
-    // 日本語「夕焼け」で候補から sunset を選び、同じ画面で反映を確認してから次へ進む
+    // 日本語「夕焼け」で候補から sunset を選び、吹き出しに Before → After が表示される
     const tagInput = container.querySelector('input[placeholder*="夕焼け"]') as HTMLInputElement | null;
     expect(tagInput).toBeTruthy();
     await act(async () => {
@@ -190,25 +194,77 @@ describe('TutorialApp', () => {
     await act(async () => {
       sunsetOption!.click();
     });
-    // 追加直後も編集画面に留まり、プロンプトに sunset が反映されていることを確認できる
-    expect(container.textContent).toContain('sunset');
-    expect(container.textContent).toContain('カテゴリとプロンプトに反映されました');
+    expect(container.querySelector('.tutorial-coach-feedback')?.textContent).toContain('sunset');
     clickButton('確認して次へ');
 
-    // キャラの hat を OFF にする（編集欄に残ったままプロンプトから外れ、その場で確認できる）
-    const hatCheckbox = Array.from(container.querySelectorAll('input[type="checkbox"]')).find((el) =>
-      el.parentElement?.textContent?.includes('hat'),
-    ) as HTMLInputElement | undefined;
+    // 重み調整（TagRow の ＋ ボタン）
+    const weightSection = container.querySelector('[data-coach-target="weight-control-row"]')!;
+    const plusBtn = Array.from(weightSection.querySelectorAll('button')).find((b) =>
+      b.getAttribute('aria-label')?.includes('を強める') || b.textContent?.trim() === '＋',
+    );
+    expect(plusBtn).toBeTruthy();
+    await act(async () => {
+      plusBtn!.click();
+    });
+    expect(container.querySelector('.tutorial-coach-feedback')?.textContent).toContain('重みを');
+    clickButton('確認して次へ');
+
+    // キャラ1の hat を OFF にする（TagRow のチェックボックス）
+    const hatSection = container.querySelector('[data-coach-target="hat-toggle-row"]')!;
+    const hatRow = Array.from(hatSection.querySelectorAll('.tag-row')).find((row) =>
+      row.textContent?.includes('hat'),
+    )!;
+    const hatCheckbox = hatRow.querySelector('input[type="checkbox"]') as HTMLInputElement | null;
     expect(hatCheckbox).toBeTruthy();
     await act(async () => {
       hatCheckbox!.click();
     });
-    expect(container.textContent).toContain('OFF（編集欄に残る）');
-    expect(container.textContent).toContain('タグは編集欄に残ったまま、プロンプトから外れました');
+    expect(hatRow.classList.contains('is-off')).toBe(true);
+    expect(container.querySelector('.tutorial-coach-feedback')?.textContent).toContain('OFF');
     clickButton('確認して次へ');
 
-    // 生成ボタンを押して完了画面へ
-    clickButton('生成');
+    // サイズピクトグラム選択と「生成する」
+    const landscapeRadio = container.querySelector('button[role="radio"][aria-label*="横"]') as HTMLButtonElement | null;
+    expect(landscapeRadio).toBeTruthy();
+    await act(async () => {
+      landscapeRadio!.click();
+    });
+    expect(container.querySelector('.tutorial-coach-feedback')?.textContent).toContain('出力サイズを');
+    clickButton('生成する');
+
+    // フェーズ 3: 履歴上限（30 枚・80 MB）と自動破棄・ピン留め
+    expect(container.textContent).toContain('上限 30 枚 / 80 MB');
+    clickButton('上限到達をシミュレート（追加生成）');
+    expect(container.textContent).toContain('自動破棄しました');
+    clickButton('確認して次へ');
+
+    // フェーズ 3: 画像詳細画面と NSFW 検知（2 モデル）
+    const nsfwToggle = container.querySelector('.tutorial-nsfw-toggle') as HTMLButtonElement | null;
+    expect(nsfwToggle).toBeTruthy();
+    await act(async () => {
+      nsfwToggle!.click();
+    });
+    expect(container.textContent).toContain('nsfwjs（MobileNetV2）');
+    expect(container.textContent).toContain('nsfw-detector-android');
+    clickButton('確認して次へ');
+
+    // フェーズ 4: インペイント（マスク塗り・確定・下部バー「インペイント中」）
+    const maskCell = container.querySelector('.tutorial-mask-cell') as HTMLButtonElement | null;
+    expect(maskCell).toBeTruthy();
+    await act(async () => {
+      maskCell!.click();
+    });
+    clickButton('マスクを確定');
+    expect(container.textContent).toContain('インペイント中');
+    clickButton('確認して次へ');
+
+    // フェーズ 4: 精密参照（V5・+5 Anlas・下部バー「精密参照 ON」）
+    clickButton('練習用参照画像をセット');
+    expect(container.textContent).toContain('精密参照 ON');
+    expect(container.textContent).toContain('+5 Anlas');
+    clickButton('確認して次へ');
+
+    // 完了画面
     expect(container.textContent).toContain('準備完了です！');
     expect(container.textContent).toContain('nai-tagdeckで実際に生成する');
 
@@ -220,14 +276,22 @@ describe('TutorialApp', () => {
     expect(setItemSpy).not.toHaveBeenCalled();
   });
 
-  it('supports jumping directly to tag editing and opening via URL query', async () => {
+  it('supports jumping directly to phases and chapters via URL query and phase bar', async () => {
     await act(async () => {
       root.render(<TutorialApp initialSearch="?view=chapters" />);
     });
     expect(container.querySelector('.tutorial-chapters')).toBeTruthy();
+    expect(container.textContent).toContain('フェーズ 3：画像の確認と詳細画面');
+    expect(container.textContent).toContain('フェーズ 4：応用機能（インペイント・精密参照）');
 
     clickButton('設定済み・タグ編集から始める');
     expect(container.textContent).toContain('タグの例と辞書を読み込む');
+
+    clickButton('3. 確認・詳細');
+    expect(container.textContent).toContain('上限 30 枚 / 80 MB');
+
+    clickButton('4. 応用機能');
+    expect(container.textContent).toContain('インペイント（部分描き直し・練習）');
   });
 
   it('shows token-settings return guidance when opened from token settings', async () => {
@@ -237,7 +301,7 @@ describe('TutorialApp', () => {
     expect(container.textContent).toContain('NovelAIで実際に発行');
 
     // 完了画面までスキップ
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < 20; i++) {
       const nextBtn = Array.from(container.querySelectorAll('button')).find(
         (b) => b.textContent?.trim() === '次へ' && !b.disabled,
       );
