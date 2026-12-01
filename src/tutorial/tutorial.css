@@ -988,3 +988,27 @@
     grid-template-columns: minmax(200px, 260px) 1fr;
   }
 }
+
+/* 狭い画面: layout.css は本体アプリシェル向けに html/body を overflow: hidden にするため、
+   チュートリアル単独ページでは通常の縦スクロールを復元する */
+@media (max-width: 1099px) {
+  html,
+  body {
+    height: auto;
+    overflow: visible;
+    overscroll-behavior: auto;
+  }
+
+  body {
+    overflow-x: clip;
+  }
+
+  #root {
+    height: auto;
+    min-height: 100dvh;
+  }
+
+  .tutorial-shell {
+    padding-bottom: max(1.5rem, env(safe-area-inset-bottom));
+  }
+}
