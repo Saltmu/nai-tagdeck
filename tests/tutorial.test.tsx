@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 // @vitest-environment jsdom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -346,5 +348,11 @@ describe('TutorialApp', () => {
     });
     expect(tokenField!.value).toBe('');
     expect(container.textContent).toContain('実トークンは練習画面には入力できません');
+  });
+
+  it('restores document scrolling on narrow viewports in tutorial.css to override layout.css app-shell lock', () => {
+    const css = fs.readFileSync(path.resolve(process.cwd(), 'src/tutorial/tutorial.css'), 'utf8');
+    expect(css).toMatch(/@media\s*\(max-width:\s*1099px\)[\s\S]*html,\s*body\s*\{[^}]*overflow:\s*visible/);
+    expect(css).toMatch(/@media\s*\(max-width:\s*1099px\)[\s\S]*#root\s*\{[^}]*height:\s*auto/);
   });
 });
