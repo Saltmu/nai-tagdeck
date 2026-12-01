@@ -132,10 +132,10 @@ export function TutorialInpaintPanel({
               checked={state.addOriginalImage}
               onChange={(e) => onToggleAddOriginal(e.target.checked)}
             />
-            <span>元画像を残す（add_original_image）</span>
+            <span>元画像を加える（add_original_image）</span>
           </label>
           <p className="hint">
-            ON だと元の色味・構図を活かして自然に描き直し、OFF だとマスク内をゼロから描き直します。
+            ON でマスク外の画質劣化を防ぎます（境界にわずかな継ぎ目が出る場合は OFF）。マスク内の描き直し度合いは「強さ（Strength）」で調整します。
           </p>
 
           <button

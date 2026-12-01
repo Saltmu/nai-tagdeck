@@ -450,6 +450,8 @@
 }
 
 .tutorial-spotlight-box {
+  position: relative;
+  z-index: var(--z-suggesting);
   padding: 0.5rem;
   border: 2px solid var(--accent);
   border-radius: var(--radius);
@@ -458,6 +460,8 @@
 }
 
 .tutorial-input-wrap {
+  position: relative;
+  z-index: var(--z-suggesting);
   margin-bottom: 0.7rem;
 }
 
