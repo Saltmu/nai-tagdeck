@@ -361,8 +361,8 @@
   pointer-events: auto;
   display: inline-grid;
   place-items: center;
-  width: 44px;
-  height: 60px;
+  width: 56px;
+  height: 84px;
   padding: 0;
   border: 1px solid var(--overlay-border);
   border-radius: var(--radius-lg);
@@ -376,8 +376,8 @@
 }
 
 .viewer-nav-btn .icon {
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
 }
 
 .viewer-nav-btn:hover:not(:disabled) {
