@@ -1,8 +1,29 @@
 /* ---- tablet / desktop ---- */
 @media (max-width: 767px) {
-  /* 狭い画面ではタグ行の操作を折り返し、名前が潰れないようにする */
+  /* 狭い画面ではタグ名を1段目に全幅確保し、操作ボタンを2段目に整理する */
   .tag-row {
     flex-wrap: wrap;
+    row-gap: 0.45rem;
+    padding: 0.5rem 0.6rem;
+  }
+
+  .tag-row:not(.is-editing):not(:has(.sort-control)) > .tag-check {
+    flex: 1 0 100%;
+    min-height: 32px;
+  }
+
+  .tag-row > .weight-control {
+    order: 1;
+    margin-inline-end: auto;
+  }
+
+  .tag-row > .icon-btn {
+    order: 2;
+  }
+
+  .tag-row > .tag-category-suggest,
+  .tag-row > .tag-category-move {
+    order: 3;
   }
 }
 

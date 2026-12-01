@@ -144,12 +144,12 @@ it('registers a base tag with an alias, category, and row weight from inline Tag
   await click(editBtn);
 
   const aliasInput = container.querySelector<HTMLInputElement>('input[aria-label="custom flower の日本語名・読み"]')!;
-  const catSelect = container.querySelector<HTMLSelectElement>('select[aria-label="custom flower の辞書登録カテゴリ"]')!;
-  expect(catSelect.value).toBe('background');
+  const catSelect = container.querySelector<HTMLSelectElement>('select[aria-label="custom flower のカテゴリ"]')!;
+  expect(catSelect.value).toBe('');
 
   await type(aliasInput, '特別な花 とくべつなはな');
   await act(async () => {
-    catSelect.value = 'effect';
+    catSelect.value = JSON.stringify(['base', 'effect']);
     catSelect.dispatchEvent(new Event('change', { bubbles: true }));
   });
 
@@ -175,8 +175,8 @@ it('registers from a character row and negative pane with the matching default c
 
   await addTag('キャラ1 / 外見', 'silver hair');
   await click(container.querySelector<HTMLButtonElement>('button[aria-label="silver hair を編集"]')!);
-  const charCat = container.querySelector<HTMLSelectElement>('select[aria-label="silver hair の辞書登録カテゴリ"]')!;
-  expect(charCat.value).toBe('appearance');
+  const charCat = container.querySelector<HTMLSelectElement>('select[aria-label="silver hair のカテゴリ"]')!;
+  expect(charCat.value).toBe('');
   await click(container.querySelector<HTMLButtonElement>('button[aria-label="保存"]')!);
   expect(api.getEntries().some((e) => e.tag === 'silver hair' && e.category === 'appearance')).toBe(true);
 
@@ -185,7 +185,7 @@ it('registers from a character row and negative pane with the matching default c
   await click(negTab);
   await addTag('ネガティブ（Undesired Content）', 'blurry');
   await click(container.querySelector<HTMLButtonElement>('button[aria-label="blurry を編集"]')!);
-  const negCat = container.querySelector<HTMLSelectElement>('select[aria-label="blurry の辞書登録カテゴリ"]')!;
+  const negCat = container.querySelector<HTMLSelectElement>('select[aria-label="blurry のカテゴリ"]')!;
   expect(negCat.value).toBe('negative');
   await click(container.querySelector<HTMLButtonElement>('button[aria-label="保存"]')!);
   expect(api.getEntries().some((e) => e.tag === 'blurry' && e.category === 'negative')).toBe(true);

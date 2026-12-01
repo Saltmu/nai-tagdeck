@@ -53,7 +53,7 @@ export function TagRowEditor({
 }: Props) {
   const errorId = useId();
   const [aliasDraft, setAliasDraft] = useState(aliasText);
-  const [dictCategory, setDictCategory] = useState<CategoryKey>(() => defaultDictCategory(currentCategory));
+  const [fallbackDictCategory, setFallbackDictCategory] = useState<CategoryKey>(() => defaultDictCategory(currentCategory));
   const [saveToDict, setSaveToDict] = useState(!isKnown);
   const [saving, setSaving] = useState(false);
 
@@ -62,12 +62,24 @@ export function TagRowEditor({
         ? moveTargets.filter((group) => group.id !== 'base')
         : moveTargets)
     : undefined;
+  const hasMoveTargets = Boolean(visibleMoveTargets && visibleMoveTargets.length > 0 && onMoveTag);
   const selectedMove = pendingMove && visibleMoveTargets
     ? visibleMoveTargets
         .flatMap((group) => group.options)
         .find((opt) => moveOptionKey(opt.target, opt.category) === pendingMove)
     : undefined;
-  const hasUnsavedRename = draft.trim() !== tag.tag.trim();
+
+  const targetCategoryForDict: CategoryKey = hasMoveTargets
+    ? (selectedMove && selectedMove.category !== 'unclassified'
+        ? selectedMove.category
+        : defaultDictCategory(currentCategory))
+    : fallbackDictCategory;
+
+  const isStayingUnclassifiedForDict =
+    saveToDict &&
+    Boolean(onSaveDictionary) &&
+    hasMoveTargets &&
+    ((!selectedMove && currentCategory === 'unclassified') || selectedMove?.category === 'unclassified');
 
   const commit = async () => {
     if (saving) return;
@@ -80,7 +92,7 @@ export function TagRowEditor({
       const dictErr = await onSaveDictionary({
         tag: draft.trim(),
         alias: aliasDraft.trim(),
-        category: dictCategory,
+        category: targetCategoryForDict,
         default_weight: tag.weight,
       });
       setSaving(false);
@@ -89,12 +101,11 @@ export function TagRowEditor({
         return;
       }
     }
-    onCancel();
-  };
 
-  const commitMove = () => {
-    if (!selectedMove || hasUnsavedRename || !onMoveTag) return;
-    onMoveTag(tag.id, selectedMove.target, selectedMove.category);
+    if (selectedMove && onMoveTag) {
+      onMoveTag(tag.id, selectedMove.target, selectedMove.category);
+    }
+    onCancel();
   };
 
   return (
@@ -139,92 +150,92 @@ export function TagRowEditor({
         </button>
       </div>
 
-      {/* 単体編集からそのまま辞書登録・読み・登録カテゴリを指定できる（アコーディオンなし） */}
-      {onSaveDictionary && (
+      {/* 日本語名・読みと、カテゴリ（移動先・辞書登録カテゴリ兼用）をフラットに配置 */}
+      {(onSaveDictionary || hasMoveTargets) && (
         <div className="tag-edit-section">
           <div className="tag-edit-grid">
+            {onSaveDictionary && (
+              <label className="tag-edit-field">
+                <span>日本語名・読み</span>
+                <input
+                  type="text"
+                  aria-label={`${tag.tag} の日本語名・読み`}
+                  placeholder="例: 夕焼け ゆうやけ"
+                  value={aliasDraft}
+                  onChange={(e) => {
+                    setAliasDraft(e.target.value);
+                    setSaveToDict(true);
+                    onErrorChange(null);
+                  }}
+                  onKeyDown={(e) => {
+                    if (isImeComposing(e)) return;
+                    if (e.key === 'Enter') { e.preventDefault(); void commit(); }
+                    if (e.key === 'Escape') { e.preventDefault(); onCancel(); }
+                  }}
+                />
+              </label>
+            )}
             <label className="tag-edit-field">
-              <span>日本語名・読み</span>
-              <input
-                type="text"
-                aria-label={`${tag.tag} の日本語名・読み`}
-                placeholder="例: 夕焼け ゆうやけ"
-                value={aliasDraft}
-                onChange={(e) => {
-                  setAliasDraft(e.target.value);
-                  setSaveToDict(true);
-                  onErrorChange(null);
-                }}
-                onKeyDown={(e) => {
-                  if (isImeComposing(e)) return;
-                  if (e.key === 'Enter') { e.preventDefault(); void commit(); }
-                  if (e.key === 'Escape') { e.preventDefault(); onCancel(); }
-                }}
-              />
-            </label>
-            <label className="tag-edit-field">
-              <span>登録カテゴリ</span>
-              <select
-                aria-label={`${tag.tag} の辞書登録カテゴリ`}
-                value={dictCategory}
-                onChange={(e) => {
-                  setDictCategory(e.target.value as CategoryKey);
-                  setSaveToDict(true);
-                }}
-              >
-                {CATEGORY_KEYS.map((key) => (
-                  <option key={key} value={key}>{categoryLabel(key)}</option>
-                ))}
-              </select>
+              <span>カテゴリ</span>
+              {hasMoveTargets && visibleMoveTargets ? (
+                <select
+                  className="tag-edit-move"
+                  aria-label={`${tag.tag} のカテゴリ`}
+                  value={selectedMove ? pendingMove : ''}
+                  onChange={(e) => onPendingMoveChange(e.target.value)}
+                >
+                  <option value="">
+                    {currentCategory ? `${categoryLabel(currentCategory)}（現在）` : '現在のまま'}
+                  </option>
+                  {visibleMoveTargets.length === 1
+                    ? visibleMoveTargets[0]!.options.map((opt) => {
+                        const key = moveOptionKey(opt.target, opt.category);
+                        return <option key={key} value={key}>{opt.label}</option>;
+                      })
+                    : visibleMoveTargets.map((group) => (
+                        <optgroup key={group.id} label={group.label}>
+                          {group.options.map((opt) => {
+                            const key = moveOptionKey(opt.target, opt.category);
+                            return <option key={key} value={key}>{`${group.label} / ${opt.label}`}</option>;
+                          })}
+                        </optgroup>
+                      ))}
+                </select>
+              ) : currentCategory === 'negative' ? (
+                <select
+                  className="tag-edit-move"
+                  aria-label={`${tag.tag} のカテゴリ`}
+                  value="negative"
+                  disabled
+                >
+                  <option value="negative">ネガティブ</option>
+                </select>
+              ) : (
+                <select
+                  className="tag-edit-move"
+                  aria-label={`${tag.tag} のカテゴリ`}
+                  value={fallbackDictCategory}
+                  onChange={(e) => setFallbackDictCategory(e.target.value as CategoryKey)}
+                >
+                  {CATEGORY_KEYS.map((key) => (
+                    <option key={key} value={key}>{categoryLabel(key)}</option>
+                  ))}
+                </select>
+              )}
             </label>
           </div>
-          <label className="tag-edit-dict-check">
-            <input
-              type="checkbox"
-              checked={saveToDict}
-              onChange={(e) => setSaveToDict(e.target.checked)}
-            />
-            <span>辞書にも登録・更新する</span>
-          </label>
-        </div>
-      )}
-
-      {/* カテゴリ移動もアコーディオンを廃止してフラットに表示 */}
-      {visibleMoveTargets && visibleMoveTargets.length > 0 && onMoveTag && (
-        <div className="tag-edit-move-row">
-          <select
-            className="tag-edit-move"
-            aria-label={`${tag.tag} の移動先カテゴリ`}
-            value={selectedMove ? pendingMove : ''}
-            onChange={(e) => onPendingMoveChange(e.target.value)}
-          >
-            <option value="" disabled>カテゴリ移動</option>
-            {visibleMoveTargets.length === 1
-              ? visibleMoveTargets[0]!.options.map((opt) => {
-                  const key = moveOptionKey(opt.target, opt.category);
-                  return <option key={key} value={key}>{opt.label}</option>;
-                })
-              : visibleMoveTargets.map((group) => (
-                  <optgroup key={group.id} label={group.label}>
-                    {group.options.map((opt) => {
-                      const key = moveOptionKey(opt.target, opt.category);
-                      return <option key={key} value={key}>{`${group.label} / ${opt.label}`}</option>;
-                    })}
-                  </optgroup>
-                ))}
-          </select>
-          <button
-            type="button"
-            className="btn btn-small"
-            aria-label={`${tag.tag} を移動`}
-            title={hasUnsavedRename ? 'タグ名の変更を先に保存してください' : undefined}
-            disabled={!selectedMove || hasUnsavedRename}
-            onClick={commitMove}
-          >
-            移動
-          </button>
-          {hasUnsavedRename && (
-            <p className="hint tag-edit-move-note" role="note">タグ名を変更したままでは移動できません。先に✓で保存してください。</p>
+          {onSaveDictionary && (
+            <label className="tag-edit-dict-check">
+              <input
+                type="checkbox"
+                checked={saveToDict}
+                onChange={(e) => setSaveToDict(e.target.checked)}
+              />
+              <span>辞書にも登録・更新する</span>
+            </label>
+          )}
+          {isStayingUnclassifiedForDict && (
+            <p className="hint tag-edit-move-note">未分類のまま辞書登録する場合は「被写体」に登録されます。</p>
           )}
         </div>
       )}
