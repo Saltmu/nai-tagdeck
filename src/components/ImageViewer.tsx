@@ -212,7 +212,7 @@ export function ImageViewer({
           stageHandleRef={zoomHandleRef}
         />
 
-        <header className="viewer-overlay-top">
+        <header className="viewer-overlay-top" onFocusCapture={() => setUiHidden(false)}>
           <div className="viewer-overlay-pill viewer-overlay-info">
             <button
               type="button"
@@ -379,7 +379,7 @@ export function ImageViewer({
           </div>
         </header>
 
-        <div className="viewer-nav-layer" aria-label="画像移動">
+        <div className="viewer-nav-layer" aria-label="画像移動" onFocusCapture={() => setUiHidden(false)}>
           <button
             type="button"
             className="viewer-nav-btn"
@@ -406,7 +406,7 @@ export function ImageViewer({
           </button>
         </div>
 
-        <div className="viewer-overlay-bottom">
+        <div className="viewer-overlay-bottom" onFocusCapture={() => setUiHidden(false)}>
           {detailOpen && (
             <section
               id={`${id}-details`}

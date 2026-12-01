@@ -430,4 +430,25 @@ describe('ImageViewer overlay UI, prompts and parameters', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(onOpenDisclaimer).toHaveBeenCalledTimes(1);
   });
+
+  it('restores overlay visibility when keyboard focus enters a hidden overlay control', async () => {
+    await renderViewer(image());
+    const stage = container.querySelector<HTMLElement>('.viewer-stage')!;
+    const shell = container.querySelector<HTMLElement>('.viewer-shell')!;
+    expect(shell.classList.contains('is-ui-hidden')).toBe(false);
+
+    // ステージ中央シングルタップで UI を隠す
+    await act(async () => {
+      stage.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 1, clientX: 100, clientY: 100, button: 0, bubbles: true }));
+      stage.dispatchEvent(new PointerEvent('pointerup', { pointerId: 1, clientX: 100, clientY: 100, button: 0, bubbles: true }));
+    });
+    expect(shell.classList.contains('is-ui-hidden')).toBe(true);
+
+    // キーボードフォーカスがオーバーレイに入ると自動で再表示される
+    const closeBtn = container.querySelector<HTMLButtonElement>('.viewer-close-btn')!;
+    await act(async () => {
+      closeBtn.focus();
+    });
+    expect(shell.classList.contains('is-ui-hidden')).toBe(false);
+  });
 });
