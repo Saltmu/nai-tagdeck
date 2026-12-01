@@ -31,6 +31,7 @@ interface Props {
   onReadPng: (source: PromptSource) => void;
   onUseAsReference?: (image: GeneratedImage) => void;
   onInpaint?: (image: GeneratedImage) => void;
+  onOpenDisclaimer?: () => void;
   nsfwCheckEnabled?: boolean;
   nsfwModel?: NsfwModelId;
 }
@@ -59,6 +60,7 @@ export function Gallery({
   onReadPng,
   onUseAsReference,
   onInpaint,
+  onOpenDisclaimer,
   nsfwCheckEnabled = true,
   nsfwModel = 'MobileNetV2',
 }: Props) {
@@ -499,6 +501,8 @@ export function Gallery({
           <Suspense fallback={null}>
             <ImageViewer
               image={openImage}
+              index={visibleOpenIndex}
+              total={visibleImages.length}
               nsfwCheckEnabled={nsfwCheckEnabled}
               nsfwModel={nsfwModel}
               hasPrev={visibleOpenIndex > 0}
@@ -531,6 +535,14 @@ export function Gallery({
                   ? () => {
                       setOpenId(null);
                       onInpaint(openImage);
+                    }
+                  : undefined
+              }
+              onOpenDisclaimer={
+                onOpenDisclaimer
+                  ? () => {
+                      setOpenId(null);
+                      onOpenDisclaimer();
                     }
                   : undefined
               }

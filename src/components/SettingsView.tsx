@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import type { TokenState } from '../hooks/useToken';
 import type { AnlasState } from '../hooks/useAnlas';
 import { V5UsageCard } from './AnlasBalance';
@@ -36,6 +37,8 @@ interface Props {
   onNsfwCheckEnabledChange?: (enabled: boolean) => void;
   nsfwModel?: NsfwModelId;
   onNsfwModelChange?: (model: NsfwModelId) => void;
+  scrollToDisclaimer?: boolean;
+  onDisclaimerScrolled?: () => void;
 }
 
 export function SettingsView({
@@ -57,7 +60,16 @@ export function SettingsView({
   onNsfwCheckEnabledChange,
   nsfwModel = 'MobileNetV2',
   onNsfwModelChange,
+  scrollToDisclaimer = false,
+  onDisclaimerScrolled,
 }: Props) {
+  useEffect(() => {
+    if (!scrollToDisclaimer) return;
+    const el = document.getElementById('disclaimer-title');
+    el?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+    onDisclaimerScrolled?.();
+  }, [scrollToDisclaimer, onDisclaimerScrolled]);
+
   return (
     <div className="settings">
       <V5UsageCard anlas={anlas} />
@@ -214,6 +226,7 @@ export function SettingsView({
         <h2 id="disclaimer-title" className="card-title">免責事項</h2>
         <p className="hint">本ツールはNovelAIの非公式ツールであり、NovelAIの運営元による提供・承認を受けたものではありません。動作や生成結果を保証するものではなく、NovelAIの仕様変更などにより利用できなくなる場合があります。</p>
         <p className="hint">NovelAIの利用条件・料金・生成内容の取り扱いは、同サービスの規約や案内をご確認ください。利用に伴うデータの消失やその他の損害について、開発者は責任を負いかねます。ブラウザのデータ削除などで保存内容が失われる場合があるため、必要なデータはバックアップし、画像はダウンロードしてください。</p>
+        <p className="hint">健全性チェック（NSFW 判定）の数値は、ブラウザ上で動作する AI モデルによる推定値・参考値であり、正確性や完全性を保証するものではありません。構図や配色などにより健全な画像でも高い数値が出たり、逆に不適切な要素を見落としたりする場合があります。各 SNS・投稿サイト・プラットフォームの規約やガイドラインへの適合を保証するものではないため、画像の公開や利用の可否はご自身の判断と責任で行ってください。判定結果の利用によって生じた損害やアカウント制限等について、開発者は責任を負いかねます。</p>
       </section>
     </div>
   );

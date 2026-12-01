@@ -363,6 +363,7 @@ it('restores a metadata-less history image via fallback and undoes the import', 
   await click(container.querySelector<HTMLButtonElement>('.tab-generate')!);
   await click(container.querySelector<HTMLButtonElement>('.thumb-btn')!);
   await waitForMount('.viewer');
+  await click(button('その他の操作', container.querySelector('.viewer')!));
   await click(button('プロンプトを読み込む', container.querySelector('.viewer')!));
   await waitForMount('.prompt-import-dialog');
   await vi.waitFor(() => {

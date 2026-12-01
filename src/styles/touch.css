@@ -98,4 +98,24 @@
     width: 44px;
     height: 44px;
   }
+
+  .viewer-close-btn,
+  .viewer-overlay-icon-btn {
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+    min-height: 44px;
+  }
+
+  .viewer-nav-btn {
+    width: 44px;
+    min-height: 58px;
+  }
+
+  .viewer-menu-item,
+  .viewer-zoom-step,
+  .viewer-zoom-reset-btn,
+  .viewer-safety-mini {
+    min-height: 44px;
+  }
 }

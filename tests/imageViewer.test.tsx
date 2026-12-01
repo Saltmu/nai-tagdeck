@@ -22,7 +22,13 @@ const stubDialog = () => {
   const originals = ['showModal', 'close'].map((name) => [name, Object.getOwnPropertyDescriptor(prototype, name)] as const);
   Object.defineProperties(prototype, {
     showModal: { configurable: true, value: function (this: HTMLDialogElement) { this.open = true; } },
-    close: { configurable: true, value: function (this: HTMLDialogElement) { this.open = false; } },
+    close: {
+      configurable: true,
+      value: function (this: HTMLDialogElement) {
+        this.open = false;
+        this.dispatchEvent(new Event('close'));
+      },
+    },
   });
   return () => {
     for (const [name, descriptor] of originals) {
@@ -49,27 +55,64 @@ function image(extra: Partial<GeneratedImage> = {}): GeneratedImage {
   };
 }
 
-async function renderViewer(value: GeneratedImage, onUseSeed = vi.fn()) {
+interface RenderOptions {
+  index?: number;
+  total?: number;
+  hasPrev?: boolean;
+  hasNext?: boolean;
+  onPrev?: () => void;
+  onNext?: () => void;
+  onClose?: () => void;
+  onUseSeed?: (seed: number) => void;
+  onOpenDisclaimer?: () => void;
+  nsfwCheckEnabled?: boolean;
+}
+
+async function renderViewer(value: GeneratedImage, opts: RenderOptions = {}) {
+  const onUseSeed = opts.onUseSeed ?? vi.fn();
   await act(async () => {
     root.render(
       <ImageViewer
         image={value}
-        hasPrev={false}
-        hasNext={false}
-        onPrev={() => {}}
-        onNext={() => {}}
-        onClose={() => {}}
+        index={opts.index}
+        total={opts.total}
+        hasPrev={opts.hasPrev ?? false}
+        hasNext={opts.hasNext ?? false}
+        onPrev={opts.onPrev ?? (() => {})}
+        onNext={opts.onNext ?? (() => {})}
+        onClose={opts.onClose ?? (() => {})}
         onRemove={() => {}}
         onUseSeed={onUseSeed}
         onDownload={() => {}}
         onTogglePin={() => {}}
+        onOpenDisclaimer={opts.onOpenDisclaimer}
+        nsfwCheckEnabled={opts.nsfwCheckEnabled ?? true}
       />,
     );
   });
   return onUseSeed;
 }
 
-describe('ImageViewer prompts and parameters', () => {
+async function openMoreMenu() {
+  const moreBtn = container.querySelector<HTMLButtonElement>('button[aria-label="その他の操作"]');
+  if (!moreBtn) throw new Error('more button not found');
+  await act(async () => {
+    moreBtn.click();
+  });
+}
+
+async function openDetailsPopover() {
+  await openMoreMenu();
+  const detailBtn = [...container.querySelectorAll<HTMLButtonElement>('.viewer-menu-item')].find((b) =>
+    b.textContent?.includes('詳細'),
+  );
+  if (!detailBtn) throw new Error('detail menu button not found');
+  await act(async () => {
+    detailBtn.click();
+  });
+}
+
+describe('ImageViewer overlay UI, prompts and parameters', () => {
   let restore: (() => void) | undefined;
 
   beforeEach(() => {
@@ -88,41 +131,52 @@ describe('ImageViewer prompts and parameters', () => {
     vi.unstubAllGlobals();
   });
 
-  it('shows sent parameters and copies each prompt inside the dialog', async () => {
+  it('shows sent parameters and copies each prompt inside the detail popover', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { clipboard: { writeText } }));
-    await renderViewer(image({
-      negativePrompt: 'lowres',
-      characterDetails: [
-        { prompt: 'wolf', negative: 'alias', center: { x: 0.2, y: 0.8 } },
-        { prompt: 'cat', negative: '' },
-      ],
-      characterPrompts: ['wolf', 'cat'],
-      params: {
-        mode: 'furry',
-        steps: 28,
-        scale: 5.6,
-        sampler: 'k_euler',
-        noiseSchedule: 'exponential',
-        cfgRescale: 0.23,
-        dynamicThresholding: true,
-      },
-    }));
+    await renderViewer(
+      image({
+        negativePrompt: 'lowres',
+        characterDetails: [
+          { prompt: 'wolf', negative: 'alias', center: { x: 0.2, y: 0.8 } },
+          { prompt: 'cat', negative: '' },
+        ],
+        characterPrompts: ['wolf', 'cat'],
+        params: {
+          mode: 'furry',
+          steps: 28,
+          scale: 5.6,
+          sampler: 'k_euler',
+          noiseSchedule: 'exponential',
+          cfgRescale: 0.23,
+          dynamicThresholding: true,
+        },
+      }),
+      { index: 0, total: 4 },
+    );
 
-    const side = container.querySelector('.viewer-side')!;
-    const sideChildren = [...side.children];
-    const toolbarIdx = sideChildren.findIndex((el) => el.classList.contains('viewer-toolbar'));
-    const actionsIdx = sideChildren.findIndex((el) => el.classList.contains('viewer-actions'));
-    const safetyIdx = sideChildren.findIndex((el) => el.classList.contains('viewer-safety'));
-    const paramsEl = side.querySelector<HTMLDetailsElement>('details.viewer-params')!;
-    const paramsIdx = sideChildren.indexOf(paramsEl);
-    expect(toolbarIdx).toBe(0);
-    expect(actionsIdx).toBe(1);
-    expect(safetyIdx).toBe(2);
-    expect(paramsIdx).toBe(3);
-    expect(paramsEl.open).toBe(false);
+    // 初期状態ではミニバーのみ表示され、詳細ポップオーバーは閉じている
+    expect(container.querySelector('.viewer-safety-mini')).not.toBeNull();
+    expect(container.querySelector('.viewer-detail-popover')).toBeNull();
+    expect(container.querySelector('.viewer-meta-index')?.textContent).toBe('1 / 4');
 
-    const text = container.textContent ?? '';
+    // 三点リーダーメニューにシード適用ボタンがある
+    await openMoreMenu();
+    expect(container.querySelector('button[aria-label="このシードを次の生成で使う"]')?.textContent).toContain('次に使う');
+    expect(container.querySelector('.viewer-seed-apply svg')).not.toBeNull();
+
+    // 詳細ポップオーバーを開く
+    const detailBtn = [...container.querySelectorAll<HTMLButtonElement>('.viewer-menu-item')].find((b) =>
+      b.textContent?.includes('詳細'),
+    )!;
+    await act(async () => {
+      detailBtn.click();
+    });
+
+    const detail = container.querySelector('.viewer-detail-popover')!;
+    expect(detail).not.toBeNull();
+    expect(detail.getAttribute('tabindex')).toBe('0');
+    const text = detail.textContent ?? '';
     expect(text).toContain('ケモノ');
     expect(text).toContain('28');
     expect(text).toContain('5.6');
@@ -131,8 +185,6 @@ describe('ImageViewer prompts and parameters', () => {
     expect(text).toContain('0.23');
     expect(text).toContain('オン');
     expect(text).toContain('位置　横 0.2、縦 0.8');
-    expect(container.querySelector('button[aria-label="このシードを次の生成で使う"]')?.textContent).toContain('次に使う');
-    expect(container.querySelector('.viewer-seed-apply svg')).not.toBeNull();
 
     const copyButtons = [...container.querySelectorAll<HTMLButtonElement>('.viewer-prompt button')];
     expect(copyButtons.map((b) => b.disabled)).toEqual([false, false, false, false, true, false]);
@@ -161,11 +213,9 @@ describe('ImageViewer prompts and parameters', () => {
     expect(copyButtons[0]!.textContent).not.toContain('コピー済み');
   });
 
-  it('falls back to character prompt strings and applies the seed without a copy icon', async () => {
+  it('falls back to character prompt strings and applies the seed from the more menu', async () => {
     const onUseSeed = await renderViewer(image());
-    expect(container.textContent).toContain('キャラ1');
-    expect(container.textContent).not.toContain('キャラ1のネガティブ');
-    expect(container.textContent).not.toContain('モード');
+    await openMoreMenu();
     const seedButton = container.querySelector<HTMLButtonElement>('.viewer-seed-apply')!;
     await act(async () => seedButton.click());
     expect(onUseSeed).toHaveBeenCalledWith(123);
@@ -176,6 +226,14 @@ describe('ImageViewer prompts and parameters', () => {
     });
     expect(seedButton.textContent).toContain('次に使う');
     expect(seedButton.getAttribute('aria-label')).toBe('このシードを次の生成で使う');
+
+    const detailBtn = [...container.querySelectorAll<HTMLButtonElement>('.viewer-menu-item')].find((b) =>
+      b.textContent?.includes('詳細'),
+    )!;
+    await act(async () => detailBtn.click());
+    expect(container.textContent).toContain('キャラ1');
+    expect(container.textContent).not.toContain('キャラ1のネガティブ');
+    expect(container.textContent).not.toContain('モード');
   });
 
   it('shows a failed copy on the pressed button and announces it', async () => {
@@ -183,6 +241,7 @@ describe('ImageViewer prompts and parameters', () => {
     vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { clipboard: { writeText } }));
     document.execCommand = () => false;
     await renderViewer(image({ negativePrompt: '' }));
+    await openDetailsPopover();
     const copyButtons = [...container.querySelectorAll<HTMLButtonElement>('.viewer-prompt button')];
     expect(copyButtons.at(-1)!.disabled).toBe(true);
     await act(async () => {
@@ -194,7 +253,7 @@ describe('ImageViewer prompts and parameters', () => {
     const status = container.querySelector<HTMLElement>('.viewer-prompt ~ [role="status"]');
     expect(status?.textContent).toBe('コピーできませんでした');
     expect(status?.classList.contains('visually-hidden')).toBe(true);
-    expect(container.querySelector('.viewer-side')?.getAttribute('tabindex')).toBe('0');
+    expect(container.querySelector('.viewer-detail-popover')?.getAttribute('tabindex')).toBe('0');
     await act(async () => {
       vi.advanceTimersByTime(1500);
     });
@@ -209,6 +268,7 @@ describe('ImageViewer prompts and parameters', () => {
       throw new Error('missing');
     };
     await renderViewer(image());
+    await openDetailsPopover();
     const copyButton = container.querySelector<HTMLButtonElement>('.viewer-prompt button')!;
     copyButton.focus();
     await act(async () => copyButton.click());
@@ -227,6 +287,7 @@ describe('ImageViewer prompts and parameters', () => {
       return true;
     };
     await renderViewer(image({ id: 'img-a', prompt: 'first' }));
+    await openDetailsPopover();
     const firstCopy = container.querySelector<HTMLButtonElement>('.viewer-prompt button')!;
     firstCopy.focus();
     await act(async () => firstCopy.click());
@@ -255,6 +316,7 @@ describe('ImageViewer prompts and parameters', () => {
       characterDetails: [{ prompt: 'wolf', negative: '' }],
       negativePrompt: 'lowres',
     }));
+    await openDetailsPopover();
 
     const byTitle = (title: string) => {
       const found = [...container.querySelectorAll<HTMLElement>('.viewer-prompt .preview-item')].find((node) =>
@@ -293,5 +355,100 @@ describe('ImageViewer prompts and parameters', () => {
     expect(row('キャラ1のネガティブ').querySelector('.preview-metrics')?.classList.contains('is-warning')).toBe(false);
     expect(row('ネガティブ').querySelector('.preview-metrics')?.classList.contains('is-warning')).toBe(false);
     expect(row('キャラ1').querySelector('button')?.disabled).toBe(false);
+  });
+
+  it('places <> navigation buttons on both edges and unifies the close button', async () => {
+    const onPrev = vi.fn();
+    const onNext = vi.fn();
+    const onClose = vi.fn();
+    await renderViewer(image(), { hasPrev: true, hasNext: true, onPrev, onNext, onClose });
+
+    // 閉じるボタンは上部左ピルの 1 つに一本化されている
+    const closeButtons = container.querySelectorAll<HTMLButtonElement>('button[aria-label="閉じる"]');
+    expect(closeButtons).toHaveLength(1);
+    expect(closeButtons[0]!.classList.contains('viewer-close-btn')).toBe(true);
+
+    // 両端ナビゲーションボタンが配置され、クリックで前後移動できる
+    const navButtons = container.querySelectorAll<HTMLButtonElement>('.viewer-nav-layer .viewer-nav-btn');
+    expect(navButtons).toHaveLength(2);
+    await act(async () => navButtons[0]!.click());
+    await act(async () => navButtons[1]!.click());
+    expect(onPrev).toHaveBeenCalledTimes(1);
+    expect(onNext).toHaveBeenCalledTimes(1);
+
+    // ×ボタンで閉じる
+    await act(async () => closeButtons[0]!.click());
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('supports zooming down to 50%, zooming in, and resetting to 100%', async () => {
+    await renderViewer(image());
+    const zoomOut = container.querySelector<HTMLButtonElement>('button[aria-label="縮小"]')!;
+    const zoomReset = container.querySelector<HTMLButtonElement>('button[aria-label="拡大率を 100% に戻す"]')!;
+    const zoomIn = container.querySelector<HTMLButtonElement>('button[aria-label="拡大"]')!;
+
+    expect(zoomReset.textContent).toBe('100%');
+    expect(zoomOut.disabled).toBe(false);
+
+    // 縮小を連打すると 50% で下限に達して disabled になる
+    for (let i = 0; i < 6; i++) {
+      await act(async () => zoomOut.click());
+    }
+    expect(zoomReset.textContent).toBe('50%');
+    expect(zoomOut.disabled).toBe(true);
+
+    // 100% ボタンでリセット
+    await act(async () => zoomReset.click());
+    expect(zoomReset.textContent).toBe('100%');
+    expect(zoomOut.disabled).toBe(false);
+
+    // 拡大
+    await act(async () => zoomIn.click());
+    expect(zoomReset.textContent).toBe('125%');
+
+    // ピン留め等で同じ画像のオブジェクト参照が差し替わってもズーム表示がリセットされない
+    await renderViewer(image({ pinned: true, downloaded: true }));
+    expect(zoomReset.textContent).toBe('125%');
+  });
+
+  it('expands the safety mini bar on tap and opens the disclaimer from the link', async () => {
+    const onOpenDisclaimer = vi.fn();
+    const onClose = vi.fn();
+    await renderViewer(image(), { onOpenDisclaimer, onClose });
+
+    const miniBtn = container.querySelector<HTMLButtonElement>('.viewer-safety-mini')!;
+    expect(miniBtn).not.toBeNull();
+    expect(container.querySelector('.viewer-safety-card')).toBeNull();
+
+    await act(async () => miniBtn.click());
+    expect(container.querySelector('.viewer-safety-card')).not.toBeNull();
+    expect(container.textContent).toContain('※ 数値は参考値です');
+
+    const link = container.querySelector<HTMLButtonElement>('.viewer-safety-link')!;
+    expect(link.textContent).toBe('詳細はこちら');
+    await act(async () => link.click());
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onOpenDisclaimer).toHaveBeenCalledTimes(1);
+  });
+
+  it('restores overlay visibility when keyboard focus enters a hidden overlay control', async () => {
+    await renderViewer(image());
+    const stage = container.querySelector<HTMLElement>('.viewer-stage')!;
+    const shell = container.querySelector<HTMLElement>('.viewer-shell')!;
+    expect(shell.classList.contains('is-ui-hidden')).toBe(false);
+
+    // ステージ中央シングルタップで UI を隠す
+    await act(async () => {
+      stage.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 1, clientX: 100, clientY: 100, button: 0, bubbles: true }));
+      stage.dispatchEvent(new PointerEvent('pointerup', { pointerId: 1, clientX: 100, clientY: 100, button: 0, bubbles: true }));
+    });
+    expect(shell.classList.contains('is-ui-hidden')).toBe(true);
+
+    // キーボードフォーカスがオーバーレイに入ると自動で再表示される
+    const closeBtn = container.querySelector<HTMLButtonElement>('.viewer-close-btn')!;
+    await act(async () => {
+      closeBtn.focus();
+    });
+    expect(shell.classList.contains('is-ui-hidden')).toBe(false);
   });
 });

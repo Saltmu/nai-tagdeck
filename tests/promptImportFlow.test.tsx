@@ -202,6 +202,7 @@ it('reads the viewer PNG and leaves generation settings alone when the option is
   await click(button('生成する'));
   await click(container.querySelector<HTMLButtonElement>('.thumb-btn')!);
   await waitForMount('.viewer');
+  await click(button('その他の操作', container.querySelector('.viewer')!));
   await click(button('プロンプトを読み込む', container.querySelector('.viewer')!));
   await waitForMount('.prompt-import-dialog');
   await waitForImportResult();
@@ -309,6 +310,7 @@ it('falls back to stored history when a viewer image has no PNG metadata', async
   await click(container.querySelector<HTMLButtonElement>('.tab-generate')!);
   await click(container.querySelector<HTMLButtonElement>('.thumb-btn')!);
   await waitForMount('.viewer');
+  await click(button('その他の操作', container.querySelector('.viewer')!));
   await click(button('プロンプトを読み込む', container.querySelector('.viewer')!));
   await waitForMount('.prompt-import-dialog');
   await waitForImportResult();

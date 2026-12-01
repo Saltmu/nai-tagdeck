@@ -290,6 +290,7 @@ describe('インペイント導線・マスク確定・通常生成ボタン連�
     // 2) ImageViewer の「インペイント」ボタンから開く
     await click(container.querySelector<HTMLButtonElement>('.thumb-btn')!);
     await vi.waitFor(() => expect(container.querySelector('dialog.viewer')).not.toBeNull());
+    await click(buttonByText('その他の操作', container.querySelector('dialog.viewer')!));
     await click(buttonByText('インペイント', container.querySelector('dialog.viewer')!));
     await vi.waitFor(() => expect(container.querySelector('dialog.inpaint-dialog')).not.toBeNull());
     expect(container.querySelector('dialog.viewer')).toBeNull();
@@ -397,7 +398,7 @@ describe('インペイント導線・マスク確定・通常生成ボタン連�
     const galleryUrl = container.querySelector<HTMLImageElement>('.thumb img')!.getAttribute('src')!;
     vi.useFakeTimers();
     try {
-      await click(buttonByText('削除', container.querySelector('.viewer-toolbar')!));
+      await click(buttonByText('削除', container.querySelector('.viewer-overlay-actions')!));
       await act(async () => {
         vi.advanceTimersByTime(1000);
       });
