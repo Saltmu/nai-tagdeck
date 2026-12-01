@@ -37,7 +37,8 @@ interface Props {
   onNsfwCheckEnabledChange?: (enabled: boolean) => void;
   nsfwModel?: NsfwModelId;
   onNsfwModelChange?: (model: NsfwModelId) => void;
-  scrollToDisclaimerSeq?: number;
+  scrollToDisclaimer?: boolean;
+  onDisclaimerScrolled?: () => void;
 }
 
 export function SettingsView({
@@ -59,13 +60,15 @@ export function SettingsView({
   onNsfwCheckEnabledChange,
   nsfwModel = 'MobileNetV2',
   onNsfwModelChange,
-  scrollToDisclaimerSeq = 0,
+  scrollToDisclaimer = false,
+  onDisclaimerScrolled,
 }: Props) {
   useEffect(() => {
-    if (scrollToDisclaimerSeq <= 0) return;
+    if (!scrollToDisclaimer) return;
     const el = document.getElementById('disclaimer-title');
     el?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
-  }, [scrollToDisclaimerSeq]);
+    onDisclaimerScrolled?.();
+  }, [scrollToDisclaimer, onDisclaimerScrolled]);
 
   return (
     <div className="settings">

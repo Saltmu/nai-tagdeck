@@ -120,7 +120,7 @@ export default function App({ onResetAll }: { onResetAll: () => void }) {
   const inpaint = useInpaintSession();
   const generator = useGenerator(imageStore.add, () => anlas.refresh());
   const [tab, setTab] = useState<Tab>('editor');
-  const [disclaimerScrollSeq, setDisclaimerScrollSeq] = useState(0);
+  const [disclaimerScrollPending, setDisclaimerScrollPending] = useState(false);
   const lastWorkbenchTabRef = useRef<'editor' | 'generate'>('editor');
   const selectTab = useCallback((next: Tab) => {
     if (next === 'editor' || next === 'generate') {
@@ -251,8 +251,9 @@ export default function App({ onResetAll }: { onResetAll: () => void }) {
   const openSettings = useCallback(() => setTab('settings'), []);
   const openDisclaimer = useCallback(() => {
     setTab('settings');
-    setDisclaimerScrollSeq((n) => n + 1);
+    setDisclaimerScrollPending(true);
   }, []);
+  const consumeDisclaimerScroll = useCallback(() => setDisclaimerScrollPending(false), []);
   const toggleSettings = useCallback(() => {
     setTab((current) => (current === 'settings' ? lastWorkbenchTabRef.current : 'settings'));
   }, []);
@@ -653,7 +654,8 @@ export default function App({ onResetAll }: { onResetAll: () => void }) {
                 reloadCount={tabSync.reloadCount}
                 onOpenDictionary={openDictionary}
                 dictionaryCount={dictionary.entries.length}
-                scrollToDisclaimerSeq={disclaimerScrollSeq}
+                scrollToDisclaimer={disclaimerScrollPending}
+                onDisclaimerScrolled={consumeDisclaimerScroll}
               />
             </Suspense>
           </ChunkErrorBoundary>
