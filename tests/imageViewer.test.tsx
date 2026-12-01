@@ -451,4 +451,104 @@ describe('ImageViewer overlay UI, prompts and parameters', () => {
     });
     expect(shell.classList.contains('is-ui-hidden')).toBe(false);
   });
+
+  const swipeStage = async (
+    stage: HTMLElement,
+    from: { x: number; y: number },
+    to: { x: number; y: number },
+    endType: 'pointerup' | 'pointercancel' = 'pointerup',
+  ) => {
+    await act(async () => {
+      stage.dispatchEvent(
+        new PointerEvent('pointerdown', { pointerId: 1, clientX: from.x, clientY: from.y, button: 0, bubbles: true }),
+      );
+      stage.dispatchEvent(
+        new PointerEvent('pointermove', { pointerId: 1, clientX: to.x, clientY: to.y, button: 0, bubbles: true }),
+      );
+      stage.dispatchEvent(
+        new PointerEvent(endType, { pointerId: 1, clientX: to.x, clientY: to.y, button: 0, bubbles: true }),
+      );
+    });
+  };
+
+  it('switches images by horizontal swipe only when zoom scale is 100%', async () => {
+    const onPrev = vi.fn();
+    const onNext = vi.fn();
+    await renderViewer(image(), { hasPrev: true, hasNext: true, onPrev, onNext });
+
+    const stage = container.querySelector<HTMLElement>('.viewer-stage')!;
+    const img = container.querySelector<HTMLImageElement>('.viewer-img')!;
+    const shell = container.querySelector<HTMLElement>('.viewer-shell')!;
+    Object.defineProperty(stage, 'clientWidth', { configurable: true, value: 400 });
+    Object.defineProperty(stage, 'clientHeight', { configurable: true, value: 600 });
+
+    // 100% 表示時: 左スワイプで次（古い画像）、右スワイプで前（新しい画像）へ切り替わる
+    await swipeStage(stage, { x: 240, y: 200 }, { x: 140, y: 205 });
+    expect(onNext).toHaveBeenCalledTimes(1);
+    expect(onPrev).toHaveBeenCalledTimes(0);
+    expect(img.style.transform).toBe('translate(0px, 0px) scale(1)');
+    expect(shell.classList.contains('is-ui-hidden')).toBe(false);
+
+    await swipeStage(stage, { x: 140, y: 200 }, { x: 240, y: 195 });
+    expect(onPrev).toHaveBeenCalledTimes(1);
+    expect(onNext).toHaveBeenCalledTimes(1);
+
+    // しきい値未満の短いドラッグ・縦方向優勢・pointercancel では切り替わらない
+    await swipeStage(stage, { x: 200, y: 200 }, { x: 170, y: 200 });
+    await swipeStage(stage, { x: 200, y: 200 }, { x: 130, y: 280 });
+    await swipeStage(stage, { x: 240, y: 200 }, { x: 140, y: 200 }, 'pointercancel');
+    expect(onPrev).toHaveBeenCalledTimes(1);
+    expect(onNext).toHaveBeenCalledTimes(1);
+
+    // 拡大時（125%）: 横ドラッグでパンし、画像は切り替わらない
+    const zoomIn = container.querySelector<HTMLButtonElement>('button[aria-label="拡大"]')!;
+    const zoomOut = container.querySelector<HTMLButtonElement>('button[aria-label="縮小"]')!;
+    const zoomReset = container.querySelector<HTMLButtonElement>('button[aria-label="拡大率を 100% に戻す"]')!;
+    await act(async () => zoomIn.click());
+    expect(zoomReset.textContent).toBe('125%');
+
+    await swipeStage(stage, { x: 240, y: 200 }, { x: 140, y: 200 });
+    expect(onNext).toHaveBeenCalledTimes(1);
+    expect(img.style.transform).not.toBe('translate(0px, 0px) scale(1.25)');
+
+    // 縮小時（80%）: 横ドラッグでパンし、画像は切り替わらない
+    await act(async () => zoomReset.click());
+    await act(async () => zoomOut.click());
+    expect(zoomReset.textContent).toBe('80%');
+
+    await swipeStage(stage, { x: 140, y: 200 }, { x: 240, y: 200 });
+    expect(onPrev).toHaveBeenCalledTimes(1);
+    expect(img.style.transform).not.toBe('translate(0px, 0px) scale(0.8)');
+
+    // 100% に戻すと再び左右スワイプで切り替わる
+    await act(async () => zoomReset.click());
+    expect(zoomReset.textContent).toBe('100%');
+    await swipeStage(stage, { x: 240, y: 200 }, { x: 140, y: 200 });
+    expect(onNext).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not navigate past boundaries or after a multi-touch gesture at 100%', async () => {
+    const onPrev = vi.fn();
+    const onNext = vi.fn();
+    await renderViewer(image(), { hasPrev: false, hasNext: false, onPrev, onNext });
+    const stage = container.querySelector<HTMLElement>('.viewer-stage')!;
+
+    // 端では前後どちらにも移動しない
+    await swipeStage(stage, { x: 240, y: 200 }, { x: 140, y: 200 });
+    await swipeStage(stage, { x: 140, y: 200 }, { x: 240, y: 200 });
+    expect(onPrev).not.toHaveBeenCalled();
+    expect(onNext).not.toHaveBeenCalled();
+
+    // マルチタッチ後は 100% でもスワイプ切替しない
+    await renderViewer(image(), { hasPrev: true, hasNext: true, onPrev, onNext });
+    await act(async () => {
+      stage.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 1, clientX: 200, clientY: 200, button: 0, bubbles: true }));
+      stage.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 2, clientX: 250, clientY: 200, button: 0, bubbles: true }));
+      stage.dispatchEvent(new PointerEvent('pointermove', { pointerId: 1, clientX: 100, clientY: 200, button: 0, bubbles: true }));
+      stage.dispatchEvent(new PointerEvent('pointerup', { pointerId: 2, clientX: 250, clientY: 200, button: 0, bubbles: true }));
+      stage.dispatchEvent(new PointerEvent('pointerup', { pointerId: 1, clientX: 100, clientY: 200, button: 0, bubbles: true }));
+    });
+    expect(onPrev).not.toHaveBeenCalled();
+    expect(onNext).not.toHaveBeenCalled();
+  });
 });

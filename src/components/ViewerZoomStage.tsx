@@ -94,6 +94,7 @@ const fromNormalized = (nv: NormalizedZoomView, w: number, h: number): View => {
 const EDGE_ZONE = 0.15; // 左右端のこの割合をタップすると前後の画像へ（freePan=false のとき）
 const SWIPE_MIN = 50;
 const DRAG_THRESHOLD = 4;
+const isUnitScale = (scale: number) => Math.abs(scale - 1) <= 0.01;
 
 interface StageProps {
   src: string;
@@ -269,18 +270,24 @@ export function ViewerZoomStage({
       const dx = next.x - prev.x;
       const dy = next.y - prev.y;
       const exceeded = Math.hypot(next.x - start.current.x, next.y - start.current.y) > DRAG_THRESHOLD;
+      const v = viewRef.current;
       if (configRef.current.freePan) {
-        if (!moved.current && exceeded) {
-          moved.current = true;
-          setPanning(true);
-        }
-        if (moved.current) {
-          const v = viewRef.current;
-          applyView(clampForStage({ ...v, x: v.x + dx, y: v.y + dy }, el.clientWidth, el.clientHeight));
+        if (isUnitScale(v.s)) {
+          // 等倍（100%）時は左右スワイプによる画像切替を優先し、ドラッグでのパンを行わない
+          if (!moved.current && exceeded) {
+            moved.current = true;
+          }
+        } else {
+          if (!moved.current && exceeded) {
+            moved.current = true;
+            setPanning(true);
+          }
+          if (moved.current) {
+            applyView(clampForStage({ ...v, x: v.x + dx, y: v.y + dy }, el.clientWidth, el.clientHeight));
+          }
         }
       } else {
         if (dx || dy) moved.current = true;
-        const v = viewRef.current;
         applyView(clampForStage({ ...v, x: v.x + dx, y: v.y + dy }, el.clientWidth, el.clientHeight));
       }
     } else if (pointers.current.size === 2) {
@@ -319,17 +326,23 @@ export function ViewerZoomStage({
   const onPointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (!pointers.current.delete(e.pointerId)) return;
     if (pointers.current.size > 0) return;
+    const wasPanning = panningRef.current;
     setPanning(false);
-    const zoomed = Math.abs(viewRef.current.s - 1) > 0.01;
+    const zoomed = !isUnitScale(viewRef.current.s);
     if (moved.current) {
-      // freePan=false のときのみ等倍横スワイプで前後の画像へ
-      if (!configRef.current.freePan) {
-        const dx = e.clientX - start.current.x;
-        const dy = e.clientY - start.current.y;
-        if (e.type === 'pointerup' && !zoomed && !multi.current && Math.abs(dx) >= SWIPE_MIN && Math.abs(dx) > Math.abs(dy) * 1.5) {
-          if (dx < 0 && hasNext) onNext();
-          else if (dx > 0 && hasPrev) onPrev();
-        }
+      // 等倍（100%）時の単一ポインタ横スワイプで前後の画像へ
+      const dx = e.clientX - start.current.x;
+      const dy = e.clientY - start.current.y;
+      if (
+        e.type === 'pointerup' &&
+        !zoomed &&
+        !wasPanning &&
+        !multi.current &&
+        Math.abs(dx) >= SWIPE_MIN &&
+        Math.abs(dx) > Math.abs(dy) * 1.5
+      ) {
+        if (dx < 0 && hasNext) onNext();
+        else if (dx > 0 && hasPrev) onPrev();
       }
       return;
     }
