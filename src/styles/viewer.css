@@ -452,11 +452,24 @@
 .viewer-prompt .preview-text {
   max-height: none;
   overflow: visible;
+  background: var(--overlay-bg-hover);
+  border: 1px solid var(--overlay-border);
+  color: var(--overlay-text);
+}
+
+.viewer-prompt .preview-text.is-empty {
+  color: color-mix(in srgb, var(--overlay-text) 62%, transparent);
 }
 
 /* 失敗表示は押したボタン自身に出す。長い文言は見出し行の中で折り返す */
 .viewer-prompt .preview-item dt {
   flex-wrap: wrap;
+  color: var(--overlay-text);
+}
+
+.viewer-detail-popover .hint,
+.viewer-detail-popover .preview-metrics {
+  color: color-mix(in srgb, var(--overlay-text) 68%, transparent);
 }
 
 .viewer-copy-status {
