@@ -1,5 +1,5 @@
 import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { CategoryKey, WeightSyntax, WorkTag, Workspace } from '../types';
+import type { WeightSyntax, WorkTag, Workspace } from '../types';
 import type { Dictionary } from '../hooks/useDictionary';
 import {
   BASE,
@@ -13,7 +13,7 @@ import { CHARACTER_CATEGORY_KEYS, PROMPT_CATEGORY_KEYS } from '../lib/categories
 import { saveCategoriesOpen } from '../lib/categoryOpen';
 import { buildPrompt } from '../lib/prompt';
 import { buildTagAliasMap, isTagFilterActive, visibleWorkTags, type TagFilter } from '../lib/tagSearch';
-import { classifyEditorTag, createTagVectorIndex } from '../lib/tagClassification';
+import { createTagVectorIndex } from '../lib/tagClassification';
 import { normalize } from '../lib/tagText';
 import { pairedInteraction } from '../lib/interaction';
 import { DEFAULT_GENERATION, type GenerationSettings } from '../lib/generation';
@@ -25,7 +25,6 @@ import { EditorTabs } from './EditorTabs';
 import { PresetBar } from './PresetBar';
 import { TagFilterBar } from './TagFilterBar';
 import { RegisterTagDialog } from './RegisterTagDialog';
-import { TagInput } from './TagInput';
 import type { PromptSource } from './PromptImportDialog';
 import { useDialogs } from './Dialogs';
 import type { PresetStore } from '../hooks/usePresets';
@@ -93,7 +92,7 @@ export function Editor({
     suggestions: baseSuggestions,
   } = useUnclassifiedSuggestions(workspace.base.unclassified, vectorIndex, PROMPT_CATEGORY_KEYS);
 
-  const { registering, register, closeRegistration, saveRegistration } = useTagRegistration({
+  const { registering, register, closeRegistration, saveRegistration, upsertFromEditor } = useTagRegistration({
     entries: dictionary.entries,
     save: dictionary.save,
     notify,
@@ -170,39 +169,6 @@ export function Editor({
   const paneTarget = negativeSelected ? NEGATIVE : active?.id ?? BASE;
   const promptCategories = active ? CHARACTER_CATEGORY_KEYS : PROMPT_CATEGORY_KEYS;
   const paneCategories = negativeSelected ? ['negative'] as const : promptCategories;
-  const addTagEntries = useMemo(
-    () => dictionary.entries.filter((entry) => entry.category !== 'negative' && promptCategories.includes(entry.category)),
-    [dictionary.entries, promptCategories],
-  );
-  const resolvePromptCategory = (tag: string, pickedCategory?: CategoryKey): typeof promptCategories[number] => {
-    if (pickedCategory && pickedCategory !== 'negative' && promptCategories.includes(pickedCategory)) {
-      return pickedCategory;
-    }
-    // 上部入力欄はカテゴリ指定なしで自動振り分けする（根拠が不十分なら未分類）。
-    return classifyEditorTag(tag, vectorIndex, promptCategories);
-  };
-  const addPromptTag = (tag: string, weight: number, pickedCategory?: CategoryKey) => {
-    const category = resolvePromptCategory(tag, pickedCategory);
-    dispatch({ type: 'add', target: paneTarget, category, tag, weight });
-    if (category === 'pose') handlePoseAdded(tag);
-  };
-  const addPromptTags = (items: ReadonlyArray<{ tag: string; weight: number }>) => {
-    if (items.length === 0) return;
-    if (items.length === 1) {
-      addPromptTag(items[0]!.tag, items[0]!.weight);
-      return;
-    }
-    const resolved = items.map(({ tag, weight }) => ({
-      target: paneTarget,
-      category: resolvePromptCategory(tag),
-      tag,
-      weight,
-    }));
-    dispatch({ type: 'addMany', items: resolved });
-    for (const item of resolved) {
-      if (item.category === 'pose') handlePoseAdded(item.tag);
-    }
-  };
   const aliasMap = useMemo(() => buildTagAliasMap(dictionary.entries), [dictionary.entries]);
   const characterTargets = useMemo(
     () => characters.map((c, i) => ({ id: c.id, label: `${i + 1}. ${displayedCharacterName(c, i)}` })),
@@ -261,17 +227,6 @@ export function Editor({
       />
 
       <div id={panelId} role="tabpanel" aria-labelledby={`${id}-tab-${paneTarget}`}>
-        {!negativeSelected && (
-          <TagInput
-            key={`add-${paneTarget}`}
-            label={active ? displayedCharacterName(active, activeIndex) : 'ベース'}
-            placeholder="タグを追加（英語・日本語名・よみ）"
-            entries={addTagEntries}
-            onAdd={addPromptTag}
-            onAddMany={addPromptTags}
-            onPick={addPromptTag}
-          />
-        )}
         <TagFilterBar
           filter={tagFilter}
           matchCount={matchCount}
@@ -290,6 +245,7 @@ export function Editor({
             onCopy={onCopy}
             notify={notify}
             onRegister={register}
+            onSaveDictionary={upsertFromEditor}
             characterNegative={characterNegative}
             onCharacterNegativeChange={onCharacterNegativeChange}
             filter={tagFilter}
@@ -308,6 +264,7 @@ export function Editor({
             onCopy={onCopy}
             notify={notify}
             onRegister={register}
+            onSaveDictionary={upsertFromEditor}
             sharedNegative={characterNegative}
             onPoseAdded={handlePoseAdded}
             filter={tagFilter}
@@ -332,6 +289,7 @@ export function Editor({
                 onCopy={onCopy}
                 notify={notify}
                 onRegister={register}
+                onSaveDictionary={upsertFromEditor}
                 quickPicks={key === 'quality' ? QUALITY_PICKS : undefined}
                 quickPicksMode="many"
                 suggestedCategories={key === 'unclassified' ? baseSuggestions : undefined}

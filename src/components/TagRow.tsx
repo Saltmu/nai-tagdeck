@@ -1,12 +1,13 @@
 import { memo, useCallback, useState } from 'react';
-import type { PromptCategoryKey, TargetId, WorkTag } from '../types';
+import type { PromptCategoryKey, TargetId, WorkTag, WorkspaceCategoryKey } from '../types';
 import { categoryLabel } from '../lib/categories';
 import { WEIGHT_MAX, WEIGHT_MIN, WEIGHT_STEP, clampWeight } from '../lib/prompt';
 import { highlightTag } from '../lib/tagSearch';
 import { useWindowPointerDrag } from '../hooks/useWindowPointerDrag';
+import type { RegisterTagDraft } from './RegisterTagDialog';
 import { TagRowEditor } from './TagRowEditor';
 import { WeightInput } from './WeightInput';
-import { BookPlusIcon, EditIcon } from './icons';
+import { EditIcon, TrashIcon } from './icons';
 
 export interface MoveTargetOption {
   target: TargetId;
@@ -28,9 +29,12 @@ interface Props {
   onRemove: (id: string) => void;
   /** 辞書に登録されている日本語名・よみ。 */
   aliases?: string | readonly string[];
-  /** 辞書にないタグのときだけ true。 */
-  canRegister?: boolean;
-  onRegister?: (tag: WorkTag) => void;
+  /** 現在のカテゴリ（単体編集からの辞書登録の初期値に使う）。 */
+  currentCategory?: WorkspaceCategoryKey;
+  /** 辞書に登録済みのタグか（単体編集の辞書登録チェック初期値に使う）。 */
+  isKnown?: boolean;
+  /** 単体編集からの辞書登録・更新ハンドラ。 */
+  onSaveDictionary?: (draft: RegisterTagDraft) => Promise<string | null>;
   /** 未分類カテゴリからの移動先一覧。 */
   moveDestinations?: readonly PromptCategoryKey[];
   /** 単語ベクトルで推定した移動先候補カテゴリ（ベースの未分類行に表示）。 */
@@ -82,8 +86,9 @@ export const TagRow = memo(function TagRow({
   onEdit,
   onRemove,
   aliases,
-  canRegister,
-  onRegister,
+  currentCategory,
+  isKnown = true,
+  onSaveDictionary,
   moveDestinations,
   suggestedCategory,
   onMoveCategory,
@@ -119,12 +124,15 @@ export const TagRow = memo(function TagRow({
           draft={draft}
           pendingMove={pendingMove}
           error={error}
+          currentCategory={currentCategory}
+          isKnown={isKnown}
           moveTargets={moveTargets}
           onDraftChange={setDraft}
           onPendingMoveChange={setPendingMove}
           onErrorChange={setError}
           onEdit={onEdit}
           onMoveTag={onMoveTag}
+          onSaveDictionary={onSaveDictionary}
           onCancel={() => setEditing(false)}
         />
       ) : sorting ? (
@@ -134,8 +142,10 @@ export const TagRow = memo(function TagRow({
             onPointerDown={startDrag}
           >
             <span className="drag-handle" aria-hidden="true">||</span>
-            <TagLabel tag={tag.tag} query={query} title={aliasText} />
-            {aliasText && <AliasLabel alias={aliasText} query={query} />}
+            <span className="tag-text-stack">
+              <TagLabel tag={tag.tag} query={query} title={aliasText} />
+              {aliasText && <AliasLabel alias={aliasText} query={query} />}
+            </span>
           </span>
           <div className="sort-control">
             <button
@@ -162,33 +172,20 @@ export const TagRow = memo(function TagRow({
         <>
           <label className="tag-check">
             <input type="checkbox" checked={tag.enabled} onChange={() => onToggle(tag.id)} />
-            <TagLabel tag={tag.tag} query={query} title={aliasText} />
-            {aliasText && <AliasLabel alias={aliasText} query={query} />}
+            <span className="tag-text-stack">
+              <TagLabel tag={tag.tag} query={query} title={aliasText} />
+              {aliasText && <AliasLabel alias={aliasText} query={query} />}
+            </span>
           </label>
           <button
             type="button"
             className="icon-btn"
             aria-label={`${tag.tag} を編集`}
-            title="このタグを編集"
+            title="このタグを編集・辞書登録"
             onClick={() => { setDraft(tag.tag); setPendingMove(''); setError(null); setEditing(true); }}
           >
             <EditIcon />
           </button>
-          {canRegister && onRegister && (
-            <button
-              type="button"
-              className="icon-btn tag-register-btn"
-              aria-label={`${tag.tag} を辞書に登録`}
-              title="このタグを辞書に登録"
-              onClick={(event) => {
-                // Safari はポインタのクリックでボタンへフォーカスしない。行を特定できるよう先に合わせる。
-                event.currentTarget.focus();
-                onRegister(tag);
-              }}
-            >
-              <BookPlusIcon />
-            </button>
-          )}
           <div className="weight-control">
             <button
               type="button"
@@ -214,9 +211,10 @@ export const TagRow = memo(function TagRow({
             type="button"
             className="icon-btn icon-btn-danger"
             aria-label={`${tag.tag} を削除`}
+            title="このタグを削除"
             onClick={() => onRemove(tag.id)}
           >
-            ✕
+            <TrashIcon />
           </button>
           {/* 未分類行の移動系は通常カテゴリと同じ並び（編集・重み・削除）の後ろに置く */}
           {suggestedCategory && onMoveCategory && (

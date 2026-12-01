@@ -84,9 +84,9 @@ afterEach(async () => {
   localStorage.clear();
 });
 
-it('undoes top-level comma-separated TagInput addition in a single step', async () => {
+it('undoes comma-separated category TagInput addition in a single step', async () => {
   await act(async () => root.render(<Harness initial={emptyWorkspace()} />));
-  const input = container.querySelector<HTMLInputElement>('input[aria-label="ベースにタグを追加"]')!;
+  const input = container.querySelector<HTMLInputElement>('input[aria-label="外見にタグを追加"]')!;
   const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
   await act(async () => {
     setter.call(input, '1.2::long hair::, blue jacket, sunny park');
@@ -95,14 +95,14 @@ it('undoes top-level comma-separated TagInput addition in a single step', async 
   const addButton = input.parentElement!.querySelector<HTMLButtonElement>('button')!;
   await act(async () => addButton.click());
 
-  expect(ws.base.appearance.map((t) => ({ tag: t.tag, weight: t.weight }))).toEqual([{ tag: 'long hair', weight: 1.2 }]);
-  expect(ws.base.outfit.map((t) => t.tag)).toEqual(['blue jacket']);
-  expect(ws.base.background.map((t) => t.tag)).toEqual(['sunny park']);
+  expect(ws.base.appearance.map((t) => ({ tag: t.tag, weight: t.weight }))).toEqual([
+    { tag: 'long hair', weight: 1.2 },
+    { tag: 'blue jacket', weight: 1 },
+    { tag: 'sunny park', weight: 1 },
+  ]);
 
   await act(async () => history.undo());
   expect(ws.base.appearance).toEqual([]);
-  expect(ws.base.outfit).toEqual([]);
-  expect(ws.base.background).toEqual([]);
   expect(history.canUndo).toBe(false);
 });
 

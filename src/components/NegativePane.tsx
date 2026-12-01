@@ -6,6 +6,7 @@ import { DEFAULT_CHARACTER_NEGATIVE } from '../lib/novelai';
 import { normalize } from '../lib/tagText';
 import type { TagFilter } from '../lib/tagSearch';
 import { CategorySection } from './CategorySection';
+import type { RegisterTagDraft } from './RegisterTagDialog';
 
 interface NegativePaneProps {
   tags: WorkTag[];
@@ -15,7 +16,8 @@ interface NegativePaneProps {
   isKnown: (tag: string) => boolean;
   onCopy: (text: string, label: string) => void;
   notify: (message: string) => void;
-  onRegister: (tag: WorkTag, category: CategoryKey) => void;
+  onRegister?: (tag: WorkTag, category: CategoryKey) => void;
+  onSaveDictionary?: (draft: RegisterTagDraft) => Promise<string | null>;
   characterNegative: string;
   onCharacterNegativeChange: (value: string) => void;
   filter: TagFilter;
@@ -32,6 +34,7 @@ export function NegativePane({
   onCopy,
   notify,
   onRegister,
+  onSaveDictionary,
   characterNegative,
   onCharacterNegativeChange,
   filter,
@@ -65,6 +68,7 @@ export function NegativePane({
         onCopy={onCopy}
         notify={notify}
         onRegister={onRegister}
+        onSaveDictionary={onSaveDictionary}
         filter={filter}
         aliasMap={aliasMap}
       />

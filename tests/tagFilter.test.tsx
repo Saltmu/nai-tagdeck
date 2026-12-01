@@ -185,25 +185,25 @@ it('searches the open pane, keeps ON tags, and highlights matches', async () => 
   expect(searchInput()).toBeNull();
 });
 
-it('adds tags across the selected pane using dictionary categories and keeps unclassified input', async () => {
-  const baseInput = container.querySelector<HTMLInputElement>('input[aria-label="ベースにタグを追加"]')!;
-  await type(baseInput, '金髪');
+it('adds tags via per-category inputs on base and character panes without a top global add bar', async () => {
+  expect(container.querySelector('input[aria-label="ベースにタグを追加"]')).toBeNull();
+
+  const appearanceInput = container.querySelector<HTMLInputElement>('input[aria-label="外見にタグを追加"]')!;
+  await type(appearanceInput, '金髪');
   const candidate = [...container.querySelectorAll<HTMLElement>('[role="option"]')].find((item) => item.textContent?.includes('blonde hair'))!;
-  expect(candidate.textContent).toContain('外見');
   await act(async () => candidate.click());
   expect(dispatch).toHaveBeenLastCalledWith({ type: 'add', target: 'base', category: 'appearance', tag: 'blonde hair', weight: 1.2 });
 
   await click('中');
-  const characterInput = container.querySelector<HTMLInputElement>('input[aria-label="中にタグを追加"]')!;
-  await type(characterInput, '1.4::BLUE_JACKET::, sunny park, ambiguous, custom tag');
+  expect(container.querySelector('input[aria-label="中にタグを追加"]')).toBeNull();
+  const characterInput = container.querySelector<HTMLInputElement>('input[aria-label="中 / 未分類にタグを追加"]')!;
+  await type(characterInput, '1.4::BLUE_JACKET::, custom tag');
   await act(async () => characterInput.parentElement!.querySelector<HTMLButtonElement>('button')!.click());
   expect(dispatch.mock.calls.slice(1)).toEqual([
     [{
       type: 'addMany',
       items: [
-        { target: 'c1', category: 'outfit', tag: 'BLUE_JACKET', weight: 1.4 },
-        { target: 'c1', category: 'unclassified', tag: 'sunny park', weight: 1 },
-        { target: 'c1', category: 'unclassified', tag: 'ambiguous', weight: 1 },
+        { target: 'c1', category: 'unclassified', tag: 'BLUE_JACKET', weight: 1.4 },
         { target: 'c1', category: 'unclassified', tag: 'custom tag', weight: 1 },
       ],
     }],
@@ -265,24 +265,16 @@ it('moves a character left and right along the tab row', async () => {
   expect(container.querySelector<HTMLButtonElement>('button[aria-label="右 を右へ"]')!.disabled).toBe(true);
 });
 
-it('keeps a single top tag-add input without duplicating when switching tabs', async () => {
+it('does not render a top global tag-add input and avoids duplicate key warnings when switching tabs', async () => {
   const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-  const addInputs = () =>
+  const globalAddInputs = () =>
     container.querySelectorAll<HTMLInputElement>('input[placeholder="タグを追加（英語・日本語名・よみ）"]');
 
   try {
-    expect(addInputs()).toHaveLength(1);
-    for (const [tabLabel, expectedCount] of [
-      ['左', 1],
-      ['中', 1],
-      ['ネガティブ', 0],
-      ['ベース', 1],
-      ['中', 1],
-      ['右', 1],
-      ['ベース', 1],
-    ] as const) {
+    expect(globalAddInputs()).toHaveLength(0);
+    for (const tabLabel of ['左', '中', 'ネガティブ', 'ベース', '中', '右', 'ベース'] as const) {
       await click(tabLabel);
-      expect(addInputs()).toHaveLength(expectedCount);
+      expect(globalAddInputs()).toHaveLength(0);
     }
     const keyWarnings = errorSpy.mock.calls.filter((args) =>
       args.some((arg) => typeof arg === 'string' && arg.includes('Encountered two children with the same key')),

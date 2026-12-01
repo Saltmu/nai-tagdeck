@@ -108,46 +108,23 @@ it('shows the Japanese alias inline by default and moves a tag from the edit acc
   expect(aliasEl?.textContent).toBe('女の子 / おんなのこ');
   expect(aliasEl?.querySelector('mark')?.textContent).toBe('女の子 / おんなのこ');
 
-  // 編集モードを開いたとき: 移動は既定で閉じたアコーディオンに入り、入力のすぐ横には✓／×だけが並ぶ
+  // 編集モードを開いたとき: アコーディオンを廃止し、統合カテゴリセレクトをフラットに表示する
   const edit = container.querySelector<HTMLButtonElement>('button[aria-label="1girl を編集"]')!;
   await act(async () => edit.click());
   expect(container.querySelector('.tag-alias-edit')?.textContent).toContain('女の子 / おんなのこ');
   expect(container.querySelector('.tag-edit-hint')?.textContent).toBe('Enter で保存・Esc でキャンセル');
-  const details = container.querySelector<HTMLDetailsElement>('.tag-edit-move-details')!;
-  expect(details.open).toBe(false);
-  expect(details.querySelector('summary')?.textContent).toBe('カテゴリ移動');
-  // アコーディオンを開いてから select を変えただけでは移動せず、「移動」ボタン押下で onMoveTag が呼ばれる
-  await act(async () => { details.open = true; });
+  expect(container.querySelector('.tag-edit-move-details')).toBeNull();
   const select = container.querySelector<HTMLSelectElement>('.tag-edit-move')!;
-  const moveButton = container.querySelector<HTMLButtonElement>('button[aria-label="1girl を移動"]')!;
   expect(select).not.toBeNull();
-  expect(moveButton.disabled).toBe(true);
+  expect(select.value).toBe('');
 
   await act(async () => {
     select.value = JSON.stringify(['c1', 'appearance']);
     select.dispatchEvent(new Event('change', { bubbles: true }));
   });
   expect(onMoveTag).not.toHaveBeenCalled();
-  expect(moveButton.disabled).toBe(false);
 
-  // タグ名を変更している間は移動ボタンを無効化し、理由を画面に表示する。元に戻せば再度有効になる
-  const nameInput = container.querySelector<HTMLInputElement>('input[aria-label="1girl のタグを編集"]')!;
-  await act(async () => {
-    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
-    set?.call(nameInput, '2girls');
-    nameInput.dispatchEvent(new Event('input', { bubbles: true }));
-  });
-  expect(moveButton.disabled).toBe(true);
-  expect(container.textContent).toContain('タグ名を変更したままでは移動できません');
-  await act(async () => {
-    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
-    set?.call(nameInput, '1girl');
-    nameInput.dispatchEvent(new Event('input', { bubbles: true }));
-  });
-  expect(moveButton.disabled).toBe(false);
-  expect(container.textContent).not.toContain('タグ名を変更したままでは移動できません');
-
-  // moveTargets の並び順が変わっても target ID に基づいて正しい移動先へ送る
+  // moveTargets の並び順が変わっても target ID に基づいて保存時に正しい移動先へ送る
   const reorderedTargets: MoveTargetGroup[] = [
     { id: 'c2', label: 'キャラ2', options: [{ target: 'c2', category: 'appearance', label: '外見' }] },
     { id: 'c1', label: 'キャラ1', options: [{ target: 'c1', category: 'appearance', label: '外見' }] },
@@ -166,7 +143,7 @@ it('shows the Japanese alias inline by default and moves a tag from the edit acc
       />
     </ul>,
   ));
-  await act(async () => moveButton.click());
+  await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="保存"]')!.click());
   expect(onMoveTag).toHaveBeenCalledWith('1', 'c1', 'appearance');
 
   // インタラクション接頭辞付きタグの編集時はベース移動先を除外する
@@ -189,7 +166,7 @@ it('shows the Japanese alias inline by default and moves a tag from the edit acc
   const actionGroups = [...container.querySelectorAll('.tag-edit-move optgroup')].map((el) => el.getAttribute('label'));
   expect(actionGroups).toEqual(['キャラ2', 'キャラ1']);
   const actionOptions = [...container.querySelectorAll('.tag-edit-move option')].map((el) => el.textContent);
-  expect(actionOptions).toEqual(['カテゴリ移動', 'キャラ2 / 外見', 'キャラ1 / 外見']);
+  expect(actionOptions).toEqual(['現在のまま', 'キャラ2 / 外見', 'キャラ1 / 外見']);
 });
 
 const DRAG_EVENTS = ['pointermove', 'pointerup', 'pointercancel'] as const;
@@ -388,4 +365,69 @@ it('orders unclassified row controls like a normal row, with the suggestion and 
   });
   expect(order).toEqual(['tag-check', 'edit', 'weight', 'remove', 'suggest', 'move']);
   expect(container.querySelector('.tag-category-suggest')?.textContent).toBe('候補: 衣装');
+});
+
+it('moves only when dictionary checkbox is unchecked, and saves to dictionary + moves when checked', async () => {
+  const onSaveDictionary = vi.fn(async () => null);
+  const onMoveTag = vi.fn();
+  const moveTargets: MoveTargetGroup[] = [
+    { id: 'base', label: 'ベース', options: [{ target: 'base', category: 'appearance', label: '外見' }] },
+  ];
+
+  // チェックOFF（既知タグ）でカテゴリ変更して保存 → 移動のみ実行され辞書登録されない
+  await act(async () => root.render(
+    <ul>
+      <TagRow
+        tag={tag}
+        currentCategory="subject"
+        isKnown
+        moveTargets={moveTargets}
+        onMoveTag={onMoveTag}
+        onSaveDictionary={onSaveDictionary}
+        onToggle={() => {}}
+        onWeight={() => {}}
+        onEdit={onEdit}
+        onRemove={onRemove}
+      />
+    </ul>,
+  ));
+
+  expect(container.querySelector('button[aria-label$=" を辞書に登録"]')).toBeNull();
+  await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="1girl を編集"]')!.click());
+
+  const catSelect = container.querySelector<HTMLSelectElement>('select[aria-label="1girl のカテゴリ"]')!;
+  const dictCheck = container.querySelector<HTMLInputElement>('.tag-edit-dict-check input[type="checkbox"]')!;
+  expect(dictCheck.checked).toBe(false);
+  await act(async () => {
+    catSelect.value = JSON.stringify(['base', 'appearance']);
+    catSelect.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  expect(dictCheck.checked).toBe(false);
+  await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="保存"]')!.click());
+  expect(onMoveTag).toHaveBeenCalledWith('1', 'base', 'appearance');
+  expect(onSaveDictionary).not.toHaveBeenCalled();
+
+  // チェックONでカテゴリ変更＋日本語名入力して保存 → 辞書登録＋移動の両方が実行される
+  onMoveTag.mockClear();
+  await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="1girl を編集"]')!.click());
+  const aliasInput = container.querySelector<HTMLInputElement>('input[aria-label="1girl の日本語名・読み"]')!;
+  const catSelect2 = container.querySelector<HTMLSelectElement>('select[aria-label="1girl のカテゴリ"]')!;
+  await act(async () => {
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+    set?.call(aliasInput, '女の子 おんなのこ');
+    aliasInput.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await act(async () => {
+    catSelect2.value = JSON.stringify(['base', 'appearance']);
+    catSelect2.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="保存"]')!.click());
+
+  expect(onSaveDictionary).toHaveBeenCalledWith({
+    tag: '1girl',
+    alias: '女の子 おんなのこ',
+    category: 'appearance',
+    default_weight: 1,
+  });
+  expect(onMoveTag).toHaveBeenCalledWith('1', 'base', 'appearance');
 });
