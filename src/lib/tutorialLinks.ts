@@ -3,7 +3,11 @@ export type TutorialSceneId =
   | 'issue-token'
   | 'register-token'
   | 'edit-tags'
-  | 'generate';
+  | 'generate'
+  | 'gallery-limits'
+  | 'viewer-nsfw'
+  | 'inpaint'
+  | 'reference';
 
 export type TutorialEntrySource = 'first-run' | 'howto' | 'token-settings';
 
