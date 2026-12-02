@@ -7,7 +7,7 @@ import { BackupCard } from './BackupCard';
 import type { Backup, BackupImportMode } from '../lib/backup';
 import { BookIcon, NextIcon } from './icons';
 import { DangerZone } from './DangerZone';
-import { tutorialUrl } from '../lib/tutorialLinks';
+import { tutorialUrl, type TutorialSceneId } from '../lib/tutorialLinks';
 import { NSFW_MODEL_OPTIONS } from '../lib/nsfwCheck';
 import type { NsfwModelId, ThemePreference } from '../types';
 
@@ -39,6 +39,7 @@ interface Props {
   onNsfwModelChange?: (model: NsfwModelId) => void;
   scrollToDisclaimer?: boolean;
   onDisclaimerScrolled?: () => void;
+  onStartTutorial?: (options?: { scene?: TutorialSceneId; showList?: boolean }) => void;
 }
 
 export function SettingsView({
@@ -62,6 +63,7 @@ export function SettingsView({
   onNsfwModelChange,
   scrollToDisclaimer = false,
   onDisclaimerScrolled,
+  onStartTutorial,
 }: Props) {
   useEffect(() => {
     if (!scrollToDisclaimer) return;
@@ -149,10 +151,18 @@ export function SettingsView({
             target="_blank"
             rel="noopener noreferrer"
             className="btn"
+            onClick={
+              onStartTutorial
+                ? (e) => {
+                    e.preventDefault();
+                    onStartTutorial({ showList: false });
+                  }
+                : undefined
+            }
           >
             操作チュートリアルを開く
           </a>
-          <p className="hint">APIトークンの発行・登録からタグ編集、初回生成までを別タブの練習画面で体験できます。</p>
+          <p className="hint">本番画面にガイドを重ねて、タグ編集からサンプル生成までをデータを変えずに体験できます。</p>
         </div>
         <div className="accordion-list">
           <details className="accordion">

@@ -1,0 +1,366 @@
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+  TUTORIAL_OVERLAY_STEPS,
+  type TutorialOverlayStep,
+} from '../hooks/useTutorialOverlay';
+import type { CoachFeedback } from '../tutorial/tutorialData';
+
+interface Props {
+  step: TutorialOverlayStep;
+  stepIndex: number;
+  totalSteps: number;
+  showStepList: boolean;
+  onToggleStepList: () => void;
+  feedback: CoachFeedback | null;
+  stepCompleted: boolean;
+  onPrev: () => void;
+  onNext: () => void;
+  onSelectStep: (index: number) => void;
+  onClose: () => void;
+  onEditButtonClick?: () => void;
+}
+
+interface TargetRect {
+  top: number;
+  left: number;
+  width: number;
+  height: number;
+}
+
+interface PopoverPlacement {
+  floating: boolean;
+  top: number;
+  left: number;
+  arrowLeft: number;
+  placement: 'bottom' | 'top';
+}
+
+const PAD = 6;
+const POPOVER_MAX_WIDTH = 360;
+const EDGE = 12;
+const ARROW_GAP = 14;
+
+function findTargetElement(selectors: readonly string[]): HTMLElement | null {
+  for (const selector of selectors) {
+    const el = document.querySelector<HTMLElement>(selector);
+    if (el) {
+      const rect = el.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) return el;
+    }
+  }
+  // jsdom 等で寸法が 0 でも要素自体が存在すれば返す
+  for (const selector of selectors) {
+    const el = document.querySelector<HTMLElement>(selector);
+    if (el) return el;
+  }
+  return null;
+}
+
+export function TutorialOverlay({
+  step,
+  stepIndex,
+  totalSteps,
+  showStepList,
+  onToggleStepList,
+  feedback,
+  stepCompleted,
+  onPrev,
+  onNext,
+  onSelectStep,
+  onClose,
+  onEditButtonClick,
+}: Props) {
+  const popoverRef = useRef<HTMLElement>(null);
+  const [targetRect, setTargetRect] = useState<TargetRect | null>(null);
+  const [popoverPos, setPopoverPos] = useState<PopoverPlacement>({
+    floating: false,
+    top: 0,
+    left: 0,
+    arrowLeft: 32,
+    placement: 'bottom',
+  });
+
+  const measure = useCallback(() => {
+    const target = findTargetElement(step.selectors);
+    if (!target) {
+      setTargetRect(null);
+      setPopoverPos((prev) => (prev.floating ? { ...prev, floating: false } : prev));
+      return;
+    }
+
+    const r = target.getBoundingClientRect();
+    if (r.width <= 0 || r.height <= 0) {
+      setTargetRect(null);
+      setPopoverPos((prev) => (prev.floating ? { ...prev, floating: false } : prev));
+      return;
+    }
+
+    const rect: TargetRect = {
+      top: Math.max(0, r.top - PAD),
+      left: Math.max(0, r.left - PAD),
+      width: Math.min(window.innerWidth, r.width + PAD * 2),
+      height: Math.min(window.innerHeight, r.height + PAD * 2),
+    };
+    setTargetRect(rect);
+
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const popWidth = Math.min(POPOVER_MAX_WIDTH, vw - EDGE * 2);
+    const popHeight = popoverRef.current?.offsetHeight || 220;
+    const centerX = rect.left + rect.width / 2;
+    const clampedLeft = Math.max(EDGE, Math.min(vw - popWidth - EDGE, centerX - popWidth / 2));
+    const arrowLeft = Math.max(22, Math.min(popWidth - 22, centerX - clampedLeft));
+
+    const spaceBelow = vh - (rect.top + rect.height) - 64;
+    const spaceAbove = rect.top - 64;
+    const preferTop = spaceBelow < popHeight + ARROW_GAP && spaceAbove > spaceBelow;
+    const placement: 'bottom' | 'top' = preferTop ? 'top' : 'bottom';
+    const rawTop =
+      placement === 'bottom'
+        ? rect.top + rect.height + ARROW_GAP
+        : rect.top - popHeight - ARROW_GAP;
+    const clampedTop = Math.max(60, Math.min(vh - popHeight - 68, rawTop));
+
+    setPopoverPos({
+      floating: true,
+      top: clampedTop,
+      left: clampedLeft,
+      arrowLeft,
+      placement,
+    });
+  }, [step.selectors]);
+
+  // ステップ変更時に対象要素を視界へスクロールして計測
+  useEffect(() => {
+    const target = findTargetElement(step.selectors);
+    if (target && typeof target.scrollIntoView === 'function') {
+      try {
+        target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      } catch {
+        // jsdom fallback
+      }
+    }
+    const timer = window.setTimeout(measure, 120);
+    return () => window.clearTimeout(timer);
+  }, [step.id, step.selectors, measure]);
+
+  useLayoutEffect(() => {
+    measure();
+    window.addEventListener('resize', measure);
+    window.addEventListener('scroll', measure, true);
+    const observer = typeof MutationObserver !== 'undefined'
+      ? new MutationObserver(() => measure())
+      : null;
+    observer?.observe(document.body, { childList: true, subtree: true, attributes: true });
+    return () => {
+      window.removeEventListener('resize', measure);
+      window.removeEventListener('scroll', measure, true);
+      observer?.disconnect();
+    };
+  }, [measure, feedback, stepCompleted]);
+
+  // edit-tag ステップ中に実際の編集ボタン（✎）が押されたら検知する
+  useEffect(() => {
+    if (step.id !== 'edit-tag' || !onEditButtonClick) return;
+    const onClick = (e: MouseEvent) => {
+      const target = e.target as Element | null;
+      if (target?.closest('button[aria-label$=" を編集"]')) {
+        onEditButtonClick();
+      }
+    };
+    document.addEventListener('click', onClick, true);
+    return () => document.removeEventListener('click', onClick, true);
+  }, [step.id, onEditButtonClick]);
+
+  // Escape でチュートリアル終了
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
+
+  const progressPct = Math.round(((stepIndex + 1) / totalSteps) * 100);
+  const isLast = stepIndex >= totalSteps - 1;
+
+  return (
+    <div className="tutorial-overlay-root" role="dialog" aria-modal="false" aria-label="インタラクティブチュートリアル">
+      {/* ターゲット要素の上だけくり抜く 4 分割バックドロップ（対象 UI をそのまま操作可能） */}
+      {targetRect ? (
+        <>
+          <div className="tutorial-neon-mask" style={{ top: 0, left: 0, right: 0, height: `${targetRect.top}px` }} />
+          <div
+            className="tutorial-neon-mask"
+            style={{
+              top: `${targetRect.top}px`,
+              left: 0,
+              width: `${targetRect.left}px`,
+              height: `${targetRect.height}px`,
+            }}
+          />
+          <div
+            className="tutorial-neon-mask"
+            style={{
+              top: `${targetRect.top}px`,
+              left: `${targetRect.left + targetRect.width}px`,
+              right: 0,
+              height: `${targetRect.height}px`,
+            }}
+          />
+          <div
+            className="tutorial-neon-mask"
+            style={{ top: `${targetRect.top + targetRect.height}px`, left: 0, right: 0, bottom: 0 }}
+          />
+          <div
+            className="tutorial-neon-spotlight"
+            style={{
+              top: `${targetRect.top}px`,
+              left: `${targetRect.left}px`,
+              width: `${targetRect.width}px`,
+              height: `${targetRect.height}px`,
+            }}
+            aria-hidden="true"
+          />
+        </>
+      ) : (
+        <div className="tutorial-neon-mask tutorial-neon-mask-full" />
+      )}
+
+      {/* 上部 Neon 進行バー */}
+      <div className="tutorial-neon-bar" role="region" aria-label="チュートリアル進行バー">
+        <span className="tutorial-neon-badge">NEON GUIDE・練習モード（データ保存なし）</span>
+        <div className="tutorial-neon-progress-wrap" aria-hidden="true">
+          <div className="tutorial-neon-progress-fill" style={{ width: `${progressPct}%` }} />
+        </div>
+        <span className="tutorial-neon-step-num">
+          {stepIndex + 1} / {totalSteps}
+        </span>
+        <button
+          type="button"
+          className="btn btn-small tutorial-neon-btn"
+          aria-expanded={showStepList}
+          onClick={onToggleStepList}
+        >
+          目次
+        </button>
+        <button
+          type="button"
+          className="btn btn-small tutorial-neon-btn"
+          onClick={onClose}
+        >
+          終了
+        </button>
+      </div>
+
+      {/* 目次ドロップダウン */}
+      {showStepList && (
+        <nav className="tutorial-neon-menu" aria-label="チュートリアル目次">
+          <ol className="tutorial-neon-menu-list">
+            {TUTORIAL_OVERLAY_STEPS.map((item, idx) => (
+              <li key={item.id}>
+                <button
+                  type="button"
+                  className={`tutorial-neon-menu-item${idx === stepIndex ? ' is-current' : ''}`}
+                  onClick={() => onSelectStep(idx)}
+                >
+                  <span className="tutorial-neon-menu-chapter">{item.chapterTitle}</span>
+                  <span className="tutorial-neon-menu-title">{item.title}</span>
+                </button>
+              </li>
+            ))}
+          </ol>
+        </nav>
+      )}
+
+      {/* 矢印付き Neon 吹き出しコーチ */}
+      <aside
+        ref={popoverRef}
+        className={`tutorial-neon-popover${popoverPos.floating ? ' is-floating' : ' is-docked'} is-${popoverPos.placement}`}
+        style={
+          popoverPos.floating
+            ? { top: `${popoverPos.top}px`, left: `${popoverPos.left}px` }
+            : undefined
+        }
+        aria-live="polite"
+        aria-label="操作ガイド"
+      >
+        {popoverPos.floating && (
+          <span
+            className="tutorial-neon-arrow"
+            style={{ left: `${popoverPos.arrowLeft}px` }}
+            aria-hidden="true"
+          />
+        )}
+        <div className="tutorial-neon-pop-head">
+          <span className="tutorial-neon-chip">{step.chapterTitle}</span>
+          <span className="tutorial-neon-counter">
+            ステップ {stepIndex + 1} / {totalSteps}
+          </span>
+        </div>
+
+        <h2 className="tutorial-neon-title">{step.title}</h2>
+        <p className="tutorial-neon-subtitle">{step.subtitle}</p>
+
+        <div className="tutorial-neon-guide">
+          <div className="tutorial-neon-row">
+            <span className="tutorial-neon-tag">やってみよう</span>
+            <p>{step.tryText}</p>
+          </div>
+          <div className="tutorial-neon-row">
+            <span className="tutorial-neon-tag is-expect">起きること</span>
+            <p>{step.expectText}</p>
+          </div>
+        </div>
+
+        {feedback && (
+          <div className="tutorial-neon-feedback" role="status">
+            <div className="tutorial-neon-fb-head">
+              <span className="tutorial-neon-fb-pill">あなたの操作</span>
+              <strong>{feedback.action}</strong>
+            </div>
+            <div className="tutorial-neon-diff">
+              <div className="tutorial-neon-diff-item">
+                <span className="tutorial-neon-diff-label">Before</span>
+                <code>{feedback.before}</code>
+              </div>
+              <div className="tutorial-neon-diff-item is-after">
+                <span className="tutorial-neon-diff-label">After</span>
+                <code>{feedback.after}</code>
+              </div>
+            </div>
+            <p className="tutorial-neon-point">{feedback.point}</p>
+          </div>
+        )}
+
+        <div className="tutorial-neon-actions">
+          <button
+            type="button"
+            className="btn btn-small"
+            disabled={stepIndex === 0}
+            onClick={onPrev}
+          >
+            前へ
+          </button>
+          <div className="tutorial-neon-actions-right">
+            {stepCompleted && !isLast && (
+              <span className="tutorial-neon-done-badge">達成！</span>
+            )}
+            {isLast ? (
+              <button type="button" className="btn btn-primary btn-small" onClick={onClose}>
+                チュートリアルを終了
+              </button>
+            ) : (
+              <button type="button" className="btn btn-primary btn-small" onClick={onNext}>
+                {stepCompleted ? '確認して次へ' : '次へ'}
+              </button>
+            )}
+          </div>
+        </div>
+      </aside>
+    </div>
+  );
+}

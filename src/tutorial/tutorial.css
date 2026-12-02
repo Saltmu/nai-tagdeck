@@ -508,27 +508,41 @@
   max-width: 100%;
 }
 
-.tutorial-illustration-svg {
+.tutorial-illustration-img {
   display: block;
   width: 100%;
   max-width: 280px;
   aspect-ratio: 832 / 1216;
+  object-fit: cover;
   border-radius: var(--radius);
   border: 1px solid var(--border);
 }
 
-.tutorial-illustration.is-compact .tutorial-illustration-svg {
+.tutorial-illustration.is-compact .tutorial-illustration-img {
   max-width: 150px;
 }
 
-.tutorial-illustration-svg.is-landscape {
+.tutorial-illustration-img.is-landscape {
   max-width: 340px;
   aspect-ratio: 1216 / 832;
 }
 
-.tutorial-illustration-svg.is-square {
+.tutorial-illustration-img.is-square {
   max-width: 280px;
   aspect-ratio: 1 / 1;
+}
+
+.tutorial-illustration-inpaint-mask {
+  position: absolute;
+  top: 22%;
+  left: 34%;
+  width: 32%;
+  height: 22%;
+  border-radius: var(--radius-pill);
+  border: 2px dashed var(--neon-primary);
+  background: var(--neon-glow);
+  box-shadow: 0 0 18px var(--neon-glow);
+  pointer-events: none;
 }
 
 .tutorial-illustration-badge {

@@ -9,6 +9,9 @@ import { SettingsView } from '../src/components/SettingsView';
 import { TokenSettings } from '../src/components/TokenSettings';
 import { DialogProvider, useDialogs } from '../src/components/Dialogs';
 import { tutorialUrl } from '../src/lib/tutorialLinks';
+import { TutorialOverlay } from '../src/components/TutorialOverlay';
+import { useTutorialOverlay } from '../src/hooks/useTutorialOverlay';
+import { getSampleIllustrationSrc, SampleIllustration } from '../src/tutorial/SampleIllustration';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -354,5 +357,116 @@ describe('TutorialApp', () => {
     const css = fs.readFileSync(path.resolve(process.cwd(), 'src/tutorial/tutorial.css'), 'utf8');
     expect(css).toMatch(/@media\s*\(max-width:\s*1099px\)[\s\S]*html,\s*body\s*\{[^}]*overflow:\s*visible/);
     expect(css).toMatch(/@media\s*\(max-width:\s*1099px\)[\s\S]*#root\s*\{[^}]*height:\s*auto/);
+  });
+});
+
+describe('TutorialOverlay and WebP SampleIllustration', () => {
+  it('renders anime WebP images instead of inline SVG and switches variants by tag state', async () => {
+    const daySrc = getSampleIllustrationSrc({ sunset: false, hat: false });
+    const sunsetSrc = getSampleIllustrationSrc({ sunset: true, sunsetWeight: 1, hat: false });
+    const strongSrc = getSampleIllustrationSrc({ sunset: true, sunsetWeight: 1.2, hat: false });
+    const hatSrc = getSampleIllustrationSrc({ sunset: true, sunsetWeight: 1, hat: true });
+    expect(new Set([daySrc, sunsetSrc, strongSrc, hatSrc]).size).toBe(4);
+
+    await act(async () => {
+      root.render(<SampleIllustration sunset sunsetWeight={1.2} hat={false} inpaintGlow referenceBadge="V5 精密参照" />);
+    });
+    expect(container.querySelector('svg')).toBeNull();
+    const img = container.querySelector<HTMLImageElement>('img.tutorial-illustration-img');
+    expect(img).toBeTruthy();
+    expect(img?.getAttribute('src')).toBe(strongSrc);
+    expect(container.querySelector('.tutorial-illustration-inpaint-mask')).toBeTruthy();
+    expect(container.querySelector('.tutorial-illustration-badge')?.textContent).toBe('V5 精密参照');
+  });
+
+  it('launches overlay interactively on SettingsView click and tracks actions in memory without API calls', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    const setItemSpy = vi.spyOn(Storage.prototype, 'setItem');
+    const tabChanges: string[] = [];
+
+    function OverlayHarness() {
+      const overlay = useTutorialOverlay((next) => tabChanges.push(next));
+      const token = { token: '', storage: 'session' as const, save: vi.fn(), clear: vi.fn() };
+      return (
+        <DialogProvider>
+          <SettingsView
+            token={token}
+            notify={vi.fn()}
+            theme="system"
+            onThemeChange={vi.fn()}
+            getBackup={vi.fn() as never}
+            onImportBackup={vi.fn()}
+            onResetAll={vi.fn()}
+            onShowFirstRun={vi.fn()}
+            firstRunDisabled={false}
+            onStartTutorial={overlay.start}
+          />
+          {overlay.active && (
+            <>
+              <button
+                type="button"
+                data-testid="sim-add"
+                onClick={() => overlay.sandbox.dispatch({ type: 'add', target: 'base', category: 'background', tag: 'sunset', weight: 1 })}
+              >
+                sim-add
+              </button>
+              <button type="button" data-testid="sim-gen" onClick={overlay.sandbox.simulateGenerate}>
+                sim-gen
+              </button>
+              <span data-testid="img-count">{overlay.sandbox.images.length}</span>
+              <TutorialOverlay
+                step={overlay.step}
+                stepIndex={overlay.stepIndex}
+                totalSteps={overlay.totalSteps}
+                showStepList={overlay.showStepList}
+                onToggleStepList={() => overlay.setShowStepList((v) => !v)}
+                feedback={overlay.feedback}
+                stepCompleted={overlay.stepCompleted}
+                onPrev={overlay.prevStep}
+                onNext={overlay.nextStep}
+                onSelectStep={overlay.goToStep}
+                onClose={overlay.close}
+                onEditButtonClick={overlay.notifyEditOpened}
+              />
+            </>
+          )}
+        </DialogProvider>
+      );
+    }
+
+    await act(async () => {
+      root.render(<OverlayHarness />);
+    });
+
+    const launchLink = Array.from(container.querySelectorAll('a')).find(
+      (a) => a.textContent?.trim() === '操作チュートリアルを開く',
+    )!;
+    await act(async () => {
+      launchLink.click();
+    });
+    expect(container.querySelector('.tutorial-overlay-root')).toBeTruthy();
+    expect(container.querySelector('.tutorial-neon-bar')).toBeTruthy();
+    expect(tabChanges[0]).toBe('editor');
+
+    // Step 2（タグ追加）へ進み、操作すると Before -> After フィードバックが出る
+    clickButton('次へ');
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>('[data-testid="sim-add"]')!.click();
+    });
+    expect(container.querySelector('.tutorial-neon-feedback')?.textContent).toContain('sunset');
+    expect(container.textContent).toContain('確認して次へ');
+
+    // 擬似生成でギャラリー画像がメモリ内のみ増加する
+    const initialCount = Number(container.querySelector('[data-testid="img-count"]')?.textContent);
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>('[data-testid="sim-gen"]')!.click();
+    });
+    expect(Number(container.querySelector('[data-testid="img-count"]')?.textContent)).toBe(initialCount + 1);
+
+    // 終了ボタンでオーバーレイが閉じる
+    clickButton('終了');
+    expect(container.querySelector('.tutorial-overlay-root')).toBeNull();
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(setItemSpy).not.toHaveBeenCalled();
   });
 });

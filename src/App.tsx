@@ -29,6 +29,8 @@ import { useBackupTransfer } from './hooks/useBackupTransfer';
 import { useGenerationControls } from './hooks/useGenerationControls';
 import { useLatestImageNotice } from './hooks/useLatestImageNotice';
 import { useFirstRun } from './hooks/useFirstRun';
+import { useTutorialOverlay } from './hooks/useTutorialOverlay';
+import type { TutorialSceneId } from './lib/tutorialLinks';
 import { usePromptImportApply } from './hooks/usePromptImportApply';
 import { useDialogs } from './components/Dialogs';
 import { isEmptyWorkspace } from './lib/presets';
@@ -49,6 +51,7 @@ const DictionaryView = lazy(() => import('./components/DictionaryView').then((m)
 const SettingsView = lazy(() => import('./components/SettingsView').then((m) => ({ default: m.SettingsView })));
 const PromptImportDialog = lazy(() => import('./components/PromptImportDialog').then((m) => ({ default: m.PromptImportDialog })));
 const InpaintDialog = lazy(() => import('./components/InpaintDialog').then((m) => ({ default: m.InpaintDialog })));
+const TutorialOverlay = lazy(() => import('./components/TutorialOverlay').then((m) => ({ default: m.TutorialOverlay })));
 
 function ScreenLoadingFallback() {
   return (
@@ -128,6 +131,18 @@ export default function App({ onResetAll }: { onResetAll: () => void }) {
     }
     setTab(next);
   }, []);
+  const tutorialOverlay = useTutorialOverlay(selectTab);
+  // ?tutorial=1 で直接オーバーレイ起動できる
+  const tutorialAutoStartedRef = useRef(false);
+  useEffect(() => {
+    if (tutorialAutoStartedRef.current || typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('tutorial') === '1') {
+      tutorialAutoStartedRef.current = true;
+      const scene = (params.get('scene') ?? undefined) as TutorialSceneId | undefined;
+      tutorialOverlay.start({ scene });
+    }
+  }, [tutorialOverlay]);
   useWindowScrollMemory(tab);
   const workbenchRef = useRef<HTMLDivElement>(null);
   const split = useWorkbenchSplit(workbenchRef);
@@ -417,6 +432,28 @@ export default function App({ onResetAll }: { onResetAll: () => void }) {
   const headerRef = useRef<HTMLElement>(null);
   useHeaderHeight(headerRef);
 
+  const tutorialActive = tutorialOverlay.active;
+  const activeWorkspace = tutorialActive ? tutorialOverlay.sandbox.workspace : workspace;
+  const activeDispatch = tutorialActive ? tutorialOverlay.sandbox.dispatch : dispatch;
+  const activeDictionary = tutorialActive ? tutorialOverlay.sandbox.dictionary : dictionary;
+  const activePresets = tutorialActive ? tutorialOverlay.sandbox.presets : presets;
+  const activeToken = tutorialActive ? tutorialOverlay.sandbox.token : token;
+  const activeGeneration = tutorialActive ? tutorialOverlay.sandbox.generation : generation;
+  const activeUpdateGeneration = tutorialActive ? tutorialOverlay.sandbox.updateGeneration : updateGeneration;
+  const activeImages = tutorialActive ? tutorialOverlay.sandbox.images : imageStore.images;
+  const activeGenerating = tutorialActive ? tutorialOverlay.sandbox.generating : generator.generating;
+  const activeBasePrompt = useMemo(
+    () => (tutorialActive ? buildPrompt(activeWorkspace.base, settings.weightSyntax) : basePrompt),
+    [tutorialActive, activeWorkspace.base, settings.weightSyntax, basePrompt],
+  );
+  const activeCharacterPrompts = useMemo(
+    () => (tutorialActive ? buildCharacterPrompts(activeWorkspace.characters, settings.weightSyntax) : characterPrompts),
+    [tutorialActive, activeWorkspace.characters, settings.weightSyntax, characterPrompts],
+  );
+  const activeNegativePrompt = useMemo(
+    () => (tutorialActive ? buildCategoryPrompt(activeWorkspace.negative, settings.weightSyntax) : negativePrompt),
+    [tutorialActive, activeWorkspace.negative, settings.weightSyntax, negativePrompt],
+  );
   const showWorkbench = tab === 'editor' || tab === 'generate';
 
   return (
@@ -504,22 +541,22 @@ export default function App({ onResetAll }: { onResetAll: () => void }) {
         >
           <div className="pane pane-editor">
             <Editor
-              workspace={workspace}
-              dispatch={dispatch}
-              loaded={loaded}
-              dictionary={dictionary}
+              workspace={activeWorkspace}
+              dispatch={activeDispatch}
+              loaded={tutorialActive ? true : loaded}
+              dictionary={activeDictionary}
               syntax={settings.weightSyntax}
               onCopy={copy}
               notify={show}
-              presets={presets}
+              presets={activePresets}
               onPickPng={promptImport.pickPng}
               onReadPng={promptImport.openPromptImport}
               characterNegative={settings.characterNegativePrompt}
               onCharacterNegativeChange={handleCharacterNegativeChange}
-              generation={generation}
-              settingsReady={settingsReady}
-              workspaceReady={loaded}
-              canvasSize={resolveSize(generation)}
+              generation={activeGeneration}
+              settingsReady={tutorialActive ? true : settingsReady}
+              workspaceReady={tutorialActive ? true : loaded}
+              canvasSize={resolveSize(activeGeneration)}
               shown={tab === 'editor'}
             />
           </div>
@@ -542,16 +579,16 @@ export default function App({ onResetAll }: { onResetAll: () => void }) {
           />
           <div className="pane pane-generate" onClick={hideDockOnImageClick}>
             <Gallery
-              images={imageStore.images}
-              generating={generator.generating}
-              pendingSize={inpaint.activeSession ? { width: inpaint.activeSession.width, height: inpaint.activeSession.height } : resolveSize(generation)}
-              evictedCount={imageStore.evictedCount}
+              images={activeImages}
+              generating={activeGenerating}
+              pendingSize={inpaint.activeSession ? { width: inpaint.activeSession.width, height: inpaint.activeSession.height } : resolveSize(activeGeneration)}
+              evictedCount={tutorialActive ? 0 : imageStore.evictedCount}
               onDismissEviction={imageStore.dismissEviction}
-              onRemove={imageStore.remove}
-              onClear={imageStore.clear}
+              onRemove={tutorialActive ? tutorialOverlay.sandbox.removeImage : imageStore.remove}
+              onClear={tutorialActive ? tutorialOverlay.sandbox.clearImages : imageStore.clear}
               onUseSeed={applySeed}
-              onDownloaded={imageStore.markDownloaded}
-              onTogglePin={imageStore.togglePinned}
+              onDownloaded={tutorialActive ? tutorialOverlay.sandbox.markDownloaded : imageStore.markDownloaded}
+              onTogglePin={tutorialActive ? tutorialOverlay.sandbox.togglePinned : imageStore.togglePinned}
               onPickPng={promptImport.pickPng}
               onReadPng={promptImport.openPromptImport}
               onUseAsReference={handleUseAsReference}
@@ -571,13 +608,13 @@ export default function App({ onResetAll }: { onResetAll: () => void }) {
               onDismissError={generator.dismissError}
               promptPanel={
                 <PromptPreview
-                  basePrompt={basePrompt}
-                  characterPrompts={characterPrompts}
+                  basePrompt={activeBasePrompt}
+                  characterPrompts={activeCharacterPrompts}
                   syntax={settings.weightSyntax}
                   onSyntaxChange={handleSyntaxChange}
                   onCopy={copy}
-                  negativePrompt={negativePrompt}
-                  mode={generation.mode}
+                  negativePrompt={activeNegativePrompt}
+                  mode={activeGeneration.mode}
                   characterNegative={settings.characterNegativePrompt}
                 />
               }
@@ -602,12 +639,12 @@ export default function App({ onResetAll }: { onResetAll: () => void }) {
             />
             {/* 生成ボタンとサイズは、編集タブでも常に下部に置くバーへ移した */}
             <GenerateBar
-              generation={generation}
-              onGenerationChange={updateGeneration}
-              generator={generator}
-              token={token}
-              blocker={blocker}
-              onGenerate={startGenerate}
+              generation={activeGeneration}
+              onGenerationChange={activeUpdateGeneration}
+              generator={tutorialActive ? { ...generator, generating: activeGenerating, error: null } : generator}
+              token={activeToken}
+              blocker={tutorialActive ? null : blocker}
+              onGenerate={tutorialActive ? tutorialOverlay.sandbox.simulateGenerate : startGenerate}
               anlas={anlas}
               referenceCount={referenceImage.activeItems.length}
               activeReferences={referenceImage.activeItems}
@@ -636,7 +673,7 @@ export default function App({ onResetAll }: { onResetAll: () => void }) {
           <ChunkErrorBoundary>
             <Suspense fallback={<ScreenLoadingFallback />}>
               <SettingsView
-                token={token}
+                token={activeToken}
                 anlas={anlas}
                 notify={show}
                 theme={settings.theme}
@@ -656,6 +693,7 @@ export default function App({ onResetAll }: { onResetAll: () => void }) {
                 dictionaryCount={dictionary.entries.length}
                 scrollToDisclaimer={disclaimerScrollPending}
                 onDisclaimerScrolled={consumeDisclaimerScroll}
+                onStartTutorial={tutorialOverlay.start}
               />
             </Suspense>
           </ChunkErrorBoundary>
@@ -708,6 +746,27 @@ export default function App({ onResetAll }: { onResetAll: () => void }) {
 
       {showLatest && latest && (
         <LatestPreview image={latest} onOpen={() => selectTab('generate')} onDismiss={dismiss} />
+      )}
+
+      {tutorialOverlay.active && (
+        <ChunkErrorBoundary>
+          <Suspense fallback={null}>
+            <TutorialOverlay
+              step={tutorialOverlay.step}
+              stepIndex={tutorialOverlay.stepIndex}
+              totalSteps={tutorialOverlay.totalSteps}
+              showStepList={tutorialOverlay.showStepList}
+              onToggleStepList={() => tutorialOverlay.setShowStepList((v) => !v)}
+              feedback={tutorialOverlay.feedback}
+              stepCompleted={tutorialOverlay.stepCompleted}
+              onPrev={tutorialOverlay.prevStep}
+              onNext={tutorialOverlay.nextStep}
+              onSelectStep={tutorialOverlay.goToStep}
+              onClose={tutorialOverlay.close}
+              onEditButtonClick={tutorialOverlay.notifyEditOpened}
+            />
+          </Suspense>
+        </ChunkErrorBoundary>
       )}
 
       <Toast ref={toastRef} />
