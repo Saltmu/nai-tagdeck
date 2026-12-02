@@ -130,19 +130,38 @@ export function TutorialOverlay({
     });
   }, [step.selectors]);
 
-  // ステップ変更時に対象要素を視界へスクロールして計測
+  // ステップ変更時に対象カテゴリが閉じていれば自動で展開し、対象要素を視界へスクロールして計測
   useEffect(() => {
-    const target = findTargetElement(step.selectors);
-    if (target && typeof target.scrollIntoView === 'function') {
-      try {
-        target.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      } catch {
-        // jsdom fallback
-      }
+    if (step.ensureCategory) {
+      const baseTab = Array.from(document.querySelectorAll<HTMLButtonElement>('.editor-tabs [role="tab"]')).find(
+        (el) => el.textContent?.trim() === 'ベース' && el.getAttribute('aria-selected') === 'false',
+      );
+      if (baseTab) baseTab.click();
+      const disclosure = document.querySelector<HTMLButtonElement>(
+        `section.category[data-category="${step.ensureCategory}"] button.disclosure[aria-expanded="false"]`,
+      );
+      if (disclosure) disclosure.click();
     }
-    const timer = window.setTimeout(measure, 120);
-    return () => window.clearTimeout(timer);
-  }, [step.id, step.selectors, measure]);
+
+    const scrollAndMeasure = () => {
+      const target = findTargetElement(step.selectors);
+      if (target && typeof target.scrollIntoView === 'function') {
+        try {
+          target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        } catch {
+          // jsdom fallback
+        }
+      }
+      measure();
+    };
+
+    const t1 = window.setTimeout(scrollAndMeasure, 60);
+    const t2 = window.setTimeout(measure, 240);
+    return () => {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+    };
+  }, [step.id, step.ensureCategory, step.selectors, measure]);
 
   useLayoutEffect(() => {
     measure();

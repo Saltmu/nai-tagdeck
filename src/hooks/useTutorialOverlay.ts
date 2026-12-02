@@ -33,6 +33,8 @@ export interface TutorialOverlayStep {
   selectors: readonly string[];
   /** このステップで開いておくべきタブ */
   requiredTab: 'editor' | 'generate' | 'settings';
+  /** このステップで自動展開しておくベースカテゴリ（閉じている場合に自動で開く） */
+  ensureCategory?: string;
 }
 
 export const TUTORIAL_OVERLAY_STEPS: readonly TutorialOverlayStep[] = [
@@ -53,8 +55,12 @@ export const TUTORIAL_OVERLAY_STEPS: readonly TutorialOverlayStep[] = [
     subtitle: '「背景・場所」の入力欄で日本語や英語を入力すると、辞書から候補が出ます。',
     tryText: '光っている「背景・場所」の入力欄に「夕焼け」と入力し、候補の sunset を選んで追加してください。',
     expectText: 'sunset タグが追加され、プロンプトと次回生成の絵が昼間から夕焼けに変わります。',
-    selectors: ['input[aria-label="背景・場所にタグを追加"]', '.category'],
+    selectors: [
+      'input[aria-label="背景・場所にタグを追加"]',
+      'section.category[data-category="background"]',
+    ],
     requiredTab: 'editor',
+    ensureCategory: 'background',
   },
   {
     id: 'adjust-weight',
@@ -65,10 +71,11 @@ export const TUTORIAL_OVERLAY_STEPS: readonly TutorialOverlayStep[] = [
     expectText: '重みが上がり、プロンプトの強調記法と生成結果の夕焼けがより鮮やかになります。',
     selectors: [
       'button[aria-label="sunset を強める"]',
-      'button[aria-label$=" を強める"]',
-      '.weight-control',
+      'section.category[data-category="background"] button[aria-label$=" を強める"]',
+      'section.category[data-category="background"] .weight-control',
     ],
     requiredTab: 'editor',
+    ensureCategory: 'background',
   },
   {
     id: 'toggle-off',
@@ -77,8 +84,12 @@ export const TUTORIAL_OVERLAY_STEPS: readonly TutorialOverlayStep[] = [
     subtitle: '削除せずに試したいときはチェックボックスを外すだけで出力から除外できます。',
     tryText: '光っているタグ行のチェックボックスを押して OFF にしてみてください。',
     expectText: '行に取り消し線が付き、編集欄に残したままプロンプトから除外されます。',
-    selectors: ['.tag-row input[type="checkbox"]', '.tag-row'],
+    selectors: [
+      'section.category[data-category="background"] .tag-row input[type="checkbox"]',
+      'section.category[data-category="background"] .tag-row',
+    ],
     requiredTab: 'editor',
+    ensureCategory: 'background',
   },
   {
     id: 'edit-tag',
@@ -87,8 +98,12 @@ export const TUTORIAL_OVERLAY_STEPS: readonly TutorialOverlayStep[] = [
     subtitle: 'タグ単体の編集画面から、日本語名・読みの登録やカテゴリ移動まで 1 画面で完結できます。',
     tryText: '光っている編集ボタン（鉛筆アイコン）を押して、編集パネルを開いてみてください。',
     expectText: 'タグ名・日本語名/読み・カテゴリ選択・辞書登録チェックがフラットに表示されます。',
-    selectors: ['button[aria-label$=" を編集"]', '.tag-row'],
+    selectors: [
+      'section.category[data-category="background"] button[aria-label$=" を編集"]',
+      'section.category[data-category="background"] .tag-row',
+    ],
     requiredTab: 'editor',
+    ensureCategory: 'background',
   },
   {
     id: 'generate',
