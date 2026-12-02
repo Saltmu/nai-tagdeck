@@ -1,12 +1,12 @@
 import type { Dispatch } from 'react';
-import type { Character, CategoryKey, DictEntry, WeightSyntax, WorkTag } from '../types';
+import type { Character, DictEntry, WeightSyntax } from '../types';
 import type { TagFilter } from '../lib/tagSearch';
 import { displayedCharacterName, type WorkspaceAction } from '../lib/workspace';
 import { CHARACTER_CATEGORY_KEYS } from '../lib/categories';
 import { MAX_CHARACTERS, MAX_ENABLED_CHARACTERS } from '../lib/characterLimits';
 import { buildPrompt } from '../lib/prompt';
 import { CategorySection } from './CategorySection';
-import type { RegisterTagDraft } from './RegisterTagDialog';
+import type { RegisterTagDraft } from '../hooks/useTagRegistration';
 import { CharacterCenterPicker, type PeerCharacterCenter } from './CharacterCenterPicker';
 import { NumberField } from './NumberField';
 import { useDialogs } from './Dialogs';
@@ -24,7 +24,6 @@ interface Props {
   isKnown: (tag: string) => boolean;
   onCopy: (text: string, label: string) => void;
   notify: (message: string) => void;
-  onRegister?: (tag: WorkTag, category: CategoryKey) => void;
   onSaveDictionary?: (draft: RegisterTagDraft) => Promise<string | null>;
   /** 個別指定がないキャラに付ける共通ネガティブ。 */
   sharedNegative: string;
@@ -54,7 +53,6 @@ export function CharacterCard({
   isKnown,
   onCopy,
   notify,
-  onRegister,
   onSaveDictionary,
   sharedNegative,
   onPoseAdded,
@@ -245,8 +243,7 @@ export function CharacterCard({
             isKnown={isKnown}
             onCopy={onCopy}
             notify={notify}
-            onRegister={onRegister}
-              onSaveDictionary={onSaveDictionary}
+            onSaveDictionary={onSaveDictionary}
             quickPicks={key === 'subject' ? CHARACTER_KINDS : undefined}
             title={key === 'subject' ? '被写体' : undefined}
             interactions={key === 'pose'}

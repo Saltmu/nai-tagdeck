@@ -1,12 +1,12 @@
 import { useId, useMemo, useState, type Dispatch } from 'react';
-import type { CategoryKey, WeightSyntax, WorkTag } from '../types';
+import type { WeightSyntax, WorkTag } from '../types';
 import type { Dictionary } from '../hooks/useDictionary';
 import { NEGATIVE, defaultNegativeTags, type WorkspaceAction } from '../lib/workspace';
 import { DEFAULT_CHARACTER_NEGATIVE } from '../lib/novelai';
 import { normalize } from '../lib/tagText';
 import type { TagFilter } from '../lib/tagSearch';
 import { CategorySection } from './CategorySection';
-import type { RegisterTagDraft } from './RegisterTagDialog';
+import type { RegisterTagDraft } from '../hooks/useTagRegistration';
 
 interface NegativePaneProps {
   tags: WorkTag[];
@@ -16,7 +16,6 @@ interface NegativePaneProps {
   isKnown: (tag: string) => boolean;
   onCopy: (text: string, label: string) => void;
   notify: (message: string) => void;
-  onRegister?: (tag: WorkTag, category: CategoryKey) => void;
   onSaveDictionary?: (draft: RegisterTagDraft) => Promise<string | null>;
   characterNegative: string;
   onCharacterNegativeChange: (value: string) => void;
@@ -33,7 +32,6 @@ export function NegativePane({
   isKnown,
   onCopy,
   notify,
-  onRegister,
   onSaveDictionary,
   characterNegative,
   onCharacterNegativeChange,
@@ -67,7 +65,6 @@ export function NegativePane({
         isKnown={isKnown}
         onCopy={onCopy}
         notify={notify}
-        onRegister={onRegister}
         onSaveDictionary={onSaveDictionary}
         filter={filter}
         aliasMap={aliasMap}

@@ -4,7 +4,7 @@ import { categoryLabel } from '../lib/categories';
 import { WEIGHT_MAX, WEIGHT_MIN, WEIGHT_STEP, clampWeight } from '../lib/prompt';
 import { highlightTag } from '../lib/tagSearch';
 import { useWindowPointerDrag } from '../hooks/useWindowPointerDrag';
-import type { RegisterTagDraft } from './RegisterTagDialog';
+import type { RegisterTagDraft } from '../hooks/useTagRegistration';
 import { TagRowEditor } from './TagRowEditor';
 import { WeightInput } from './WeightInput';
 import { EditIcon, TrashIcon } from './icons';

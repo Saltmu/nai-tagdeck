@@ -16,7 +16,7 @@
   }
 
   .tag-row > .icon-btn,
-  .tag-edit > .icon-btn {
+  .tag-edit-top > .icon-btn {
     width: 40px;
     min-width: 40px;
     min-height: 44px;
@@ -34,11 +34,6 @@
 
   .weight-control .weight {
     min-height: 44px;
-  }
-
-  /* 辞書登録はタッチでは行を間引く。辞書画面からも登録できる */
-  .tag-register-btn {
-    display: none;
   }
 
   /* キーボードのない画面では Enter / Esc の案内は出さない */

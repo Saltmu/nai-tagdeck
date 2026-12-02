@@ -329,7 +329,6 @@ it('turns per-character negative and center on from the character card', async (
         isKnown={() => false}
         onCopy={() => {}}
         notify={() => {}}
-        onRegister={() => {}}
         sharedNegative="lowres, aliasing, "
         enabledCount={1}
       />
@@ -388,7 +387,6 @@ it('asks to duplicate a character and explains an OFF copy at the generation lim
         isKnown={() => false}
         onCopy={() => {}}
         notify={notify}
-        onRegister={() => {}}
         sharedNegative=""
         enabledCount={enabledCount}
       />

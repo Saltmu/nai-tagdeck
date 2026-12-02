@@ -40,7 +40,6 @@ async function render() {
       syntax="numeric"
       isKnown={() => false}
       onCopy={() => {}}
-      onRegister={() => {}}
       notify={() => {}}
     />,
   ));
