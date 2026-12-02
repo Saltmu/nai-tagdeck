@@ -9,7 +9,7 @@
 .tutorial-neon-mask {
   position: fixed;
   background: var(--backdrop);
-  pointer-events: auto;
+  pointer-events: none;
   z-index: var(--z-tutorial-backdrop);
   transition: top 0.2s ease, left 0.2s ease, width 0.2s ease, height 0.2s ease;
 }

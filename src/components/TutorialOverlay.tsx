@@ -95,11 +95,31 @@ export function TutorialOverlay({
       return;
     }
 
+    let minTop = r.top;
+    let minLeft = r.left;
+    let maxRight = r.right;
+    let maxBottom = r.bottom;
+
+    // 入力欄のサジェスト候補が開いているときは、候補ポップアップも含めてネオン枠で囲む
+    const tagInputWrap = target.closest('.tag-input');
+    const suggestPopup = tagInputWrap?.querySelector<HTMLElement>('.suggest-popup:not([hidden])');
+    if (suggestPopup) {
+      const pr = suggestPopup.getBoundingClientRect();
+      if (pr.width > 0 && pr.height > 0) {
+        minTop = Math.min(minTop, pr.top);
+        minLeft = Math.min(minLeft, pr.left);
+        maxRight = Math.max(maxRight, pr.right);
+        maxBottom = Math.max(maxBottom, pr.bottom);
+      }
+    }
+
+    const top = Math.max(0, minTop - PAD);
+    const left = Math.max(0, minLeft - PAD);
     const rect: TargetRect = {
-      top: Math.max(0, r.top - PAD),
-      left: Math.max(0, r.left - PAD),
-      width: Math.min(window.innerWidth, r.width + PAD * 2),
-      height: Math.min(window.innerHeight, r.height + PAD * 2),
+      top,
+      left,
+      width: Math.min(window.innerWidth - left, maxRight - minLeft + PAD * 2),
+      height: Math.min(window.innerHeight - top, maxBottom - minTop + PAD * 2),
     };
     setTargetRect(rect);
 

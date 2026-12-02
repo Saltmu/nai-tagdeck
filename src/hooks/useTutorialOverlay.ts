@@ -56,6 +56,7 @@ export const TUTORIAL_OVERLAY_STEPS: readonly TutorialOverlayStep[] = [
     tryText: '光っている「背景・場所」の入力欄に「夕焼け」と入力し、候補の sunset を選んで追加してください。',
     expectText: 'sunset タグが追加され、プロンプトと次回生成の絵が昼間から夕焼けに変わります。',
     selectors: [
+      'section.category[data-category="background"] .tag-input',
       'input[aria-label="背景・場所にタグを追加"]',
       'section.category[data-category="background"]',
     ],
@@ -99,6 +100,7 @@ export const TUTORIAL_OVERLAY_STEPS: readonly TutorialOverlayStep[] = [
     tryText: '光っている編集ボタン（鉛筆アイコン）を押して、編集パネルを開いてみてください。',
     expectText: 'タグ名・日本語名/読み・カテゴリ選択・辞書登録チェックがフラットに表示されます。',
     selectors: [
+      'section.category[data-category="background"] .tag-row.is-editing',
       'section.category[data-category="background"] button[aria-label$=" を編集"]',
       'section.category[data-category="background"] .tag-row',
     ],
