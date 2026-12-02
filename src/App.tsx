@@ -216,6 +216,9 @@ export default function App({ onResetAll }: { onResetAll: () => void }) {
   );
   const firstRun = useFirstRun({
     ready: firstRunReady,
+    // チュートリアルオーバーレイの上に初回案内ダイアログが重なるとコーチが操作できなくなるため、
+    // オーバーレイ表示中は初回案内を保留し、終了後に自動表示する。
+    suspended: tutorialOverlay.active,
     hasExistingData,
     dictionary, workspace, dispatch: replaceWithoutHistory, presets, notify: show, onOpenEditor: openEditor,
   });

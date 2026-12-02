@@ -11,6 +11,8 @@ const STORAGE_KEY = 'nai-tagdeck:first-run-complete';
 
 interface Options {
   ready: boolean;
+  /** チュートリアルオーバーレイ表示中は初回案内を出さない（終了後に自動表示を再開する）。 */
+  suspended?: boolean;
   hasExistingData: boolean;
   dictionary: Dictionary;
   workspace: Workspace;
@@ -20,7 +22,7 @@ interface Options {
   onOpenEditor: () => void;
 }
 
-export function useFirstRun({ ready, hasExistingData, dictionary, workspace, dispatch, presets, notify, onOpenEditor }: Options) {
+export function useFirstRun({ ready, suspended = false, hasExistingData, dictionary, workspace, dispatch, presets, notify, onOpenEditor }: Options) {
   const dialogs = useDialogs();
   const checked = useRef(false);
   const running = useRef(false);
@@ -32,7 +34,7 @@ export function useFirstRun({ ready, hasExistingData, dictionary, workspace, dis
   }, [notify]);
 
   const showGuide = useCallback(async () => {
-    if (!ready || running.current) return;
+    if (!ready || suspended || running.current) return;
     running.current = true;
     setBusy(true);
     try {
@@ -96,17 +98,18 @@ export function useFirstRun({ ready, hasExistingData, dictionary, workspace, dis
       running.current = false;
       setBusy(false);
     }
-  }, [ready, hasExistingData, dialogs, workspace, dictionary, dispatch, presets, notify, onOpenEditor, complete]);
+  }, [ready, suspended, hasExistingData, dialogs, workspace, dictionary, dispatch, presets, notify, onOpenEditor, complete]);
 
   useEffect(() => {
-    if (!ready || checked.current) return;
+    // チュートリアル表示中は自動表示を保留する。checked を立てないので、終了後に通常どおり判定する。
+    if (!ready || suspended || checked.current) return;
     checked.current = true;
     let completed = false;
     try { completed = localStorage.getItem(STORAGE_KEY) === 'true'; } catch { /* 保存できなくても案内は使える。 */ }
     if (completed) return;
     if (hasExistingData) complete();
     else void showGuide();
-  }, [ready, hasExistingData, complete, showGuide]);
+  }, [ready, suspended, hasExistingData, complete, showGuide]);
 
   return { showGuide, busy };
 }
