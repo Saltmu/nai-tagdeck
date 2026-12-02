@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import App from '../src/App';
 import { DialogProvider } from '../src/components/Dialogs';
 import { getKV, listEntries, setKV } from '../src/lib/db';
+import { requestImages } from '../src/lib/novelai';
 
 vi.mock('../src/lib/db', () => ({ getKV: vi.fn(), listEntries: vi.fn(), setKV: vi.fn() }));
 vi.mock('../src/lib/novelai', async (importOriginal) => ({
@@ -83,6 +84,39 @@ it('does not block the tutorial overlay with the welcome dialog on ?tutorial=1',
   expect(container.querySelector('.tutorial-overlay-root')).toBeTruthy();
   expect(container.querySelector('.app-dialog')).toBeNull();
   expect(container.textContent).not.toContain('nai-tagdeck へようこそ');
+});
+
+it('does not run a real generation from Ctrl/Meta+Enter during the tutorial, but does after it ends', async () => {
+  // トークン保存済み + ベースに ON タグがある実データでも、チュートリアル中は
+  // ショートカット経由の実生成（実 API）が走らないことを確認する (#228 P1)。
+  sessionStorage.setItem('nai-tagdeck.token', 'test-token');
+  vi.mocked(getKV).mockImplementation(async (key) => ({
+    workspace: {
+      base: { quality: [{ id: 't1', tag: 'masterpiece', enabled: true, weight: 1 }] },
+      negative: [],
+      characters: [],
+    },
+    generation: { seed: 11, steps: 19 },
+  })[key as 'workspace' | 'generation'] as never);
+  window.history.pushState({}, '', '/?tutorial=1');
+  await renderApp();
+  expect(container.querySelector('.tutorial-overlay-root')).toBeTruthy();
+  await act(async () => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true }));
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey: true }));
+  });
+  await flush();
+  expect(requestImages).not.toHaveBeenCalled();
+
+  const closeButton = findButton('終了');
+  expect(closeButton).toBeTruthy();
+  await act(async () => closeButton!.click());
+  await flush();
+  expect(container.querySelector('.tutorial-overlay-root')).toBeNull();
+  await act(async () => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true }));
+  });
+  await vi.waitFor(() => expect(requestImages).toHaveBeenCalled());
 });
 
 it('shows the deferred welcome dialog after the tutorial overlay is closed', async () => {

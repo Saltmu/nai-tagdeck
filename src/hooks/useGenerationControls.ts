@@ -20,7 +20,7 @@ interface Args {
   activeInpaint?: InpaintSession | null;
   show: (message: string, duration?: number) => void;
   onOpenSettings: () => void;
-  /** 競合解決中など、グローバルショートカットと生成開始を止める間は true。 */
+  /** 競合解決中やチュートリアル中など、グローバルショートカットと生成開始を止める間は true。 */
   shortcutsDisabled?: boolean;
 }
 

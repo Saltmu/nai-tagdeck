@@ -390,7 +390,10 @@ export default function App({ onResetAll }: { onResetAll: () => void }) {
     activeInpaint: inpaint.activeSession,
     show,
     onOpenSettings: openSettings,
-    shortcutsDisabled: tabSync.busy || inpaint.open,
+    // チュートリアル中は練習用サンドボックスだけを操作させる。実生成の
+    // ショートカット（Ctrl/⌘+Enter）と startGenerate の両方を止め、
+    // 実 API を叩いて Anlas を消費しないようにする (#228 P1)。
+    shortcutsDisabled: tabSync.busy || inpaint.open || tutorialOverlay.active,
   });
   const latest = imageStore.images[0];
   const { unseenId, dismiss } = useLatestImageNotice(latest?.id, tab === 'generate');
