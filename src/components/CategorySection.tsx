@@ -240,7 +240,7 @@ export const CategorySection = memo(function CategorySection({
   };
 
   return (
-    <section className={`card category${suggesting ? ' is-suggesting' : ''}`}>
+    <section className={`card category${suggesting ? ' is-suggesting' : ''}`} data-category={category}>
       <div className="card-head">
         <h3 className="card-title">
           <button

@@ -3,7 +3,7 @@ import type { TokenState } from '../hooks/useToken';
 import type { AnlasState } from '../hooks/useAnlas';
 import { AnlasDetails } from './AnlasBalance';
 import { maskToken, normalizeToken, validateToken, type TokenStorage } from '../lib/token';
-import { tutorialUrl } from '../lib/tutorialLinks';
+import { tutorialUrl, type TutorialSceneId } from '../lib/tutorialLinks';
 import { useDialogs } from './Dialogs';
 
 interface Props {
@@ -11,6 +11,7 @@ interface Props {
   /** Anlas 残高の表示状態。渡さないときは詳細を出さない。 */
   anlas?: AnlasState;
   notify: (message: string) => void;
+  onStartTutorial?: (scene?: TutorialSceneId) => void;
 }
 
 const STORAGE_LABEL: Record<TokenStorage, string> = {
@@ -18,7 +19,7 @@ const STORAGE_LABEL: Record<TokenStorage, string> = {
   local: 'このブラウザに保存（次回も使える）',
 };
 
-export function TokenSettings({ token, anlas, notify }: Props) {
+export function TokenSettings({ token, anlas, notify, onStartTutorial }: Props) {
   const id = useId();
   const dialogs = useDialogs();
   const [input, setInput] = useState('');
@@ -131,6 +132,14 @@ export function TokenSettings({ token, anlas, notify }: Props) {
             target="_blank"
             rel="noopener noreferrer"
             className="btn"
+            onClick={
+              onStartTutorial
+                ? (e) => {
+                    e.preventDefault();
+                    onStartTutorial('issue-token');
+                  }
+                : undefined
+            }
           >
             APIトークンの発行方法を見る
           </a>

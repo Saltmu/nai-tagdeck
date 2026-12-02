@@ -75,6 +75,15 @@ it('uses the current arguments for Ctrl/Meta+Enter and ignores IME', async () =>
   window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true }));
   expect(args.generator.generate).toHaveBeenCalledTimes(2);
 });
+it('does not generate via Ctrl/Meta+Enter or startGenerate while shortcuts are disabled', async () => {
+  args.shortcutsDisabled = true;
+  await render();
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true }));
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey: true }));
+  controls.startGenerate();
+  expect(args.generator.generate).not.toHaveBeenCalled();
+  expect(args.onOpenSettings).not.toHaveBeenCalled();
+});
 it('surfaces generation errors', async () => {
   await render();
   args.generator.error = 'network failed';

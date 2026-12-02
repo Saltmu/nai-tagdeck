@@ -55,6 +55,18 @@ it('does not reopen a completed introduction on mount', async () => {
   await open();
   expect(dialogs.choose).toHaveBeenCalledOnce();
 });
+it('defers the guide while suspended (tutorial overlay) and opens it after suspension lifts', async () => {
+  args = { ...args, suspended: true };
+  await render();
+  expect(dialogs.choose).not.toHaveBeenCalled();
+  // 手動表示も保留される（チュートリアル中の設定からの再表示でダイアログが重ならないように）
+  await open();
+  expect(dialogs.choose).not.toHaveBeenCalled();
+  expect(localStorage.getItem('nai-tagdeck:first-run-complete')).toBeNull();
+  args = { ...args, suspended: false };
+  await render();
+  expect(dialogs.choose).toHaveBeenCalledOnce();
+});
 it.each([null, 'empty'])('dismissal or choosing empty (%s) preserves all data and is remembered', async (choice) => {
   dialogs.choose.mockResolvedValue(choice);
   await render();
