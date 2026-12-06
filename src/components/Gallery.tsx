@@ -435,7 +435,7 @@ export function Gallery({
                   >
                     <DownloadIcon />
                   </button>
-                  {!compareMode && (onUseAsReference || onInpaint) && (
+                  {!compareMode && (
                     <div className="thumb-menu-wrap" ref={menuOpen ? openMenuWrapRef : undefined}>
                       <button
                         ref={(el) => { moreButtonRefs.current[img.id] = el; }}
@@ -457,18 +457,29 @@ export function Gallery({
                           role="menu"
                           aria-label={`生成画像 ${displayNumber}の操作`}
                         >
+                          <button
+                            type="button"
+                            className="thumb-menu-item"
+                            role="menuitem"
+                            autoFocus
+                            onClick={() => {
+                              setMenuOpenId(null);
+                              onUseSeed(img.seed);
+                            }}
+                          >
+                            シードに使う
+                          </button>
                           {onUseAsReference && (
                             <button
                               type="button"
                               className="thumb-menu-item"
                               role="menuitem"
-                              autoFocus
                               onClick={() => {
                                 setMenuOpenId(null);
                                 onUseAsReference(img);
                               }}
                             >
-                              参照に使う
+                              精密参照
                             </button>
                           )}
                           {onInpaint && (
@@ -476,7 +487,6 @@ export function Gallery({
                               type="button"
                               className="thumb-menu-item"
                               role="menuitem"
-                              autoFocus={!onUseAsReference}
                               onClick={() => {
                                 setMenuOpenId(null);
                                 onInpaint(img);
