@@ -51,7 +51,12 @@ const stubDialog = () => {
 
 async function renderGallery(
   images: GeneratedImage[],
-  options?: { generating?: boolean; onRemove?: (id: string) => void; onTogglePin?: (id: string) => void },
+  options?: {
+    generating?: boolean;
+    onRemove?: (id: string) => void;
+    onTogglePin?: (id: string) => void;
+    onUseSeed?: (seed: number) => void;
+  },
 ) {
   await act(async () => {
     root.render(
@@ -62,7 +67,7 @@ async function renderGallery(
           pendingSize={{ width: 832, height: 1216 }}
           onRemove={options?.onRemove ?? vi.fn()}
           onClear={vi.fn()}
-          onUseSeed={vi.fn()}
+          onUseSeed={options?.onUseSeed ?? vi.fn()}
           onDownloaded={vi.fn()}
           onTogglePin={options?.onTogglePin ?? vi.fn()}
           onReadPng={vi.fn()}
@@ -192,5 +197,22 @@ describe('Gallery filtering and 2-image comparison', () => {
     await renderGallery([img1]);
     expect(container.querySelector('dialog.compare-dialog')).toBeNull();
     expect((container.querySelector('.gallery-compare-toggle') as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('shows the thumbnail menu with シードに使う even without reference/inpaint handlers and calls onUseSeed', async () => {
+    const onUseSeed = vi.fn();
+    await renderGallery([makeImage(424242)], { onUseSeed });
+
+    const moreBtn = container.querySelector<HTMLButtonElement>('.thumb-more');
+    expect(moreBtn).not.toBeNull();
+    await act(async () => moreBtn!.click());
+
+    const items = [...container.querySelectorAll<HTMLButtonElement>('.thumb-menu [role="menuitem"]')];
+    expect(items.map((el) => el.textContent?.trim())).toEqual(['シードに使う']);
+    expect(document.activeElement).toBe(items[0]);
+
+    await act(async () => items[0]!.click());
+    expect(onUseSeed).toHaveBeenCalledWith(424242);
+    expect(container.querySelector('.thumb-menu')).toBeNull();
   });
 });

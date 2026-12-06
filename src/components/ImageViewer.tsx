@@ -344,7 +344,7 @@ export function ImageViewer({
                       onUseAsReference();
                     }}
                   >
-                    参照に使う
+                    精密参照
                   </button>
                 )}
                 {onInpaint && (

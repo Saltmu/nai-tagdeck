@@ -407,9 +407,18 @@ describe('ギャラリー ⋯ メニュー・ImageViewer 導線・URL 寿命と�
     expect(container.querySelector('.thumb-menu')).toBeNull();
     expect(document.activeElement).toBe(moreBtn0);
 
-    // 「参照に使う」を 2 枚分実行すると上書きではなく 2 スロット目として追加される
+    // 「シードに使う」がメニュー先頭に表示され、クリックでシード適用＆メニューが閉じる
     await click(moreBtn0);
-    await click(buttonByText('参照に使う', container.querySelector('.thumb-menu')!));
+    const menuItems = [...container.querySelectorAll<HTMLButtonElement>('.thumb-menu [role="menuitem"]')];
+    expect(menuItems.map((el) => el.textContent?.trim())).toEqual(['シードに使う', '精密参照', 'インペイント']);
+    expect(document.activeElement).toBe(menuItems[0]);
+    await click(menuItems[0]!);
+    expect(container.querySelector('.thumb-menu')).toBeNull();
+    expect(container.textContent).toContain('次の生成に使います');
+
+    // 「精密参照」を 2 枚分実行すると上書きではなく 2 スロット目として追加される
+    await click(moreBtn0);
+    await click(buttonByText('精密参照', container.querySelector('.thumb-menu')!));
     await vi.waitFor(() => {
       expect(container.querySelectorAll('.reference-card')).toHaveLength(1);
     });
@@ -418,7 +427,7 @@ describe('ギャラリー ⋯ メニュー・ImageViewer 導線・URL 寿命と�
 
     const moreBtn1 = container.querySelectorAll<HTMLButtonElement>('.thumb-more')[1]!;
     await click(moreBtn1);
-    await click(buttonByText('参照に使う', container.querySelector('.thumb-menu')!));
+    await click(buttonByText('精密参照', container.querySelector('.thumb-menu')!));
     await vi.waitFor(() => {
       expect(container.querySelectorAll('.reference-card')).toHaveLength(2);
     });
@@ -445,7 +454,7 @@ describe('ギャラリー ⋯ メニュー・ImageViewer 導線・URL 寿命と�
     expect(container.querySelector<HTMLImageElement>('.reference-thumb')?.getAttribute('src')).toBe(refUrl);
   });
 
-  it('ImageViewer の「参照に使う」でビューアーを閉じて参照画像へ追加し、差し替え・アンマウント時に revokeObjectURL が呼ばれる', async () => {
+  it('ImageViewer の「精密参照」でビューアーを閉じて参照画像へ追加し、差し替え・アンマウント時に revokeObjectURL が呼ばれる', async () => {
     await renderApp();
     await click(buttonByText('生成する'));
     await vi.waitFor(() => expect(container.querySelectorAll('.thumb-frame')).toHaveLength(1));
@@ -454,7 +463,7 @@ describe('ギャラリー ⋯ メニュー・ImageViewer 導線・URL 寿命と�
     await vi.waitFor(() => expect(container.querySelector('dialog.viewer')).not.toBeNull());
 
     await click(buttonByText('その他の操作', container.querySelector('dialog.viewer')!));
-    await click(buttonByText('参照に使う', container.querySelector('dialog.viewer')!));
+    await click(buttonByText('精密参照', container.querySelector('dialog.viewer')!));
     await vi.waitFor(() => {
       expect(container.querySelector('.reference-thumb')).not.toBeNull();
     });
