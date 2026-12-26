@@ -61,8 +61,10 @@ select:focus {
   border-color: var(--accent);
 }
 
-input:not([type='checkbox'])::placeholder {
+input:not([type='checkbox'])::placeholder,
+textarea::placeholder {
   color: var(--text-subtle);
+  opacity: 1;
 }
 
 input[type='checkbox'] {

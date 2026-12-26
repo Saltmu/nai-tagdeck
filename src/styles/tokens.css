@@ -11,7 +11,7 @@
   /* 文字色 */
   --text: #151923;
   --muted: #525c70;
-  --text-subtle: #6b768c;
+  --text-subtle: #586278;
 
   /* ボーダー階層（繊細な 1px ヘアライン → 標準 → ホバー強調） */
   --border-subtle: rgb(15 23 42 / 0.08);
@@ -147,7 +147,7 @@
 
     --text: #eaedf5;
     --muted: #9ba5b9;
-    --text-subtle: #788299;
+    --text-subtle: #8f99b0;
 
     --border-subtle: rgb(226 232 240 / 0.08);
     --border-default: rgb(226 232 240 / 0.14);
@@ -204,7 +204,7 @@
 
   --text: #eaedf5;
   --muted: #9ba5b9;
-  --text-subtle: #788299;
+  --text-subtle: #8f99b0;
 
   --border-subtle: rgb(226 232 240 / 0.08);
   --border-default: rgb(226 232 240 / 0.14);
