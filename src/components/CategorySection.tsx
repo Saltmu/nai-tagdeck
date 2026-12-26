@@ -287,7 +287,8 @@ export const CategorySection = memo(function CategorySection({
       if (src.category !== 'negative' && dst.category !== 'negative' && tagsByCategoryRef.current) {
         const destList = tagsByCategoryRef.current[dst.category] ?? [];
         const destIdx = destList.findIndex((t) => t.id === dst.tag.id);
-        const insertIndex = delta > 0 ? Math.max(0, destIdx) : destList.length;
+        if (destIdx < 0) return;
+        const insertIndex = delta > 0 ? destIdx + 1 : destIdx;
         dispatch({
           type: 'moveTag',
           fromTarget: target,
@@ -296,6 +297,7 @@ export const CategorySection = memo(function CategorySection({
           toTarget: target,
           toCategory: dst.category,
           index: insertIndex,
+          preserveDuplicate: true,
         });
       }
     },
@@ -327,6 +329,7 @@ export const CategorySection = memo(function CategorySection({
         const destList = tagsByCategoryRef.current[dst.category] ?? [];
         const destIdx = destList.findIndex((t) => t.id === dst.tag.id);
         if (destIdx >= 0) {
+          const insertIndex = to > from ? destIdx + 1 : destIdx;
           dispatch({
             type: 'moveTag',
             fromTarget: target,
@@ -334,7 +337,8 @@ export const CategorySection = memo(function CategorySection({
             id,
             toTarget: target,
             toCategory: dst.category,
-            index: destIdx,
+            index: insertIndex,
+            preserveDuplicate: true,
           });
         }
       }
@@ -511,7 +515,18 @@ export const CategorySection = memo(function CategorySection({
                     aria-pressed={on}
                     onClick={() => {
                       if (quickPicksMode === 'one') {
-                        dispatch({ type: 'pickOne', target, category: insertCategory, group: quickPicks, tag: on ? null : pick });
+                        if (isGrouped && groupCategories && groupCategories.length > 1 && insertCategory !== 'negative') {
+                          dispatch({
+                            type: 'pickOneInCategories',
+                            target,
+                            categories: groupCategories,
+                            insertCategory,
+                            group: quickPicks,
+                            tag: on ? null : pick,
+                          });
+                        } else {
+                          dispatch({ type: 'pickOne', target, category: insertCategory, group: quickPicks, tag: on ? null : pick });
+                        }
                       } else if (existingItem && on) {
                         dispatch({ type: 'remove', target, category: existingItem.category, id: existingItem.tag.id });
                       } else {

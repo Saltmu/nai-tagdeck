@@ -50,11 +50,11 @@ export interface EditorCategoryGroup {
   defaultCategory: PromptCategoryKey;
 }
 
-/** ベース編集画面の 4 カテゴリ集約定義。 */
+/** ベース編集画面の 4 カテゴリ集約定義。各グループ内の categories は PROMPT_CATEGORY_KEYS の出力順と揃える。 */
 export const BASE_CATEGORY_GROUPS: readonly EditorCategoryGroup[] = [
   { id: 'quality', label: '品質・画風', categories: ['quality', 'style'], defaultCategory: 'quality' },
   { id: 'subject', label: '被写体', categories: ['subject', 'appearance', 'outfit', 'pose'], defaultCategory: 'subject' },
-  { id: 'composition', label: '構図・演出', categories: ['composition', 'effect'], defaultCategory: 'composition' },
+  { id: 'composition', label: '構図・演出', categories: ['effect', 'composition'], defaultCategory: 'composition' },
   { id: 'background', label: '背景', categories: ['background', 'weather'], defaultCategory: 'background' },
 ];
 

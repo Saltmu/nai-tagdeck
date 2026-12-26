@@ -39,6 +39,14 @@ export type WorkspaceAction =
   | { type: 'addMany'; items: readonly AddTagItem[] }
   | { type: 'setAllCategories'; target: TargetId; categories: readonly PromptCategoryKey[]; enabled: boolean }
   | {
+      type: 'pickOneInCategories';
+      target: TargetId;
+      categories: readonly PromptCategoryKey[];
+      insertCategory: PromptCategoryKey;
+      group: readonly string[];
+      tag: string | null;
+    }
+  | {
       type: 'moveTag';
       fromTarget: TargetId;
       fromCategory: PromptCategoryKey;
@@ -46,6 +54,8 @@ export type WorkspaceAction =
       toTarget: TargetId;
       toCategory: PromptCategoryKey;
       index?: number;
+      /** 集約カテゴリ内の並べ替えなど、同名の別タグが移動先にあっても消さずに保持する。 */
+      preserveDuplicate?: boolean;
     }
   | { type: 'addCharacter' }
   | { type: 'duplicateCharacter'; id: string }
@@ -285,6 +295,7 @@ function moveTagBetweenGroups(
   toTarget: TargetId,
   toCategory: PromptCategoryKey,
   index?: number,
+  preserveDuplicate = false,
 ): Workspace {
   if (fromTarget === toTarget && fromCategory === toCategory) return state;
   const fromKeys = allowedPromptCategories(state, fromTarget);
@@ -300,7 +311,7 @@ function moveTagBetweenGroups(
   if (fromTarget !== BASE && toTarget === BASE && splitInteraction(tag.tag).interaction !== null) return state;
 
   const key = normalize(tag.tag);
-  const exists = destList.some((t) => normalize(t.tag) === key);
+  const exists = !preserveDuplicate && destList.some((t) => normalize(t.tag) === key);
   const nextSource = sourceList.filter((t) => t.id !== tag.id);
   let nextDest: WorkTag[];
   if (exists) {
@@ -344,6 +355,44 @@ function moveTagBetweenGroups(
     }));
   }
   return next;
+}
+
+function pickOneAcrossGroups(
+  groups: TagGroups,
+  categories: readonly PromptCategoryKey[],
+  insertCategory: PromptCategoryKey,
+  group: readonly string[],
+  tag: string | null,
+): TagGroups {
+  const targetCategories = Array.from(new Set<PromptCategoryKey>([...categories, insertCategory]));
+  const groupSet = new Set(group.map(normalize));
+  let picked: WorkTag | null = null;
+  if (tag !== null) {
+    const key = normalize(tag);
+    let existing: WorkTag | undefined;
+    for (const cat of targetCategories) {
+      existing = groups[cat].find((t) => normalize(t.tag) === key);
+      if (existing) break;
+    }
+    picked = existing
+      ? (existing.enabled ? existing : { ...existing, enabled: true })
+      : { id: newId(), tag, enabled: true, weight: 1 };
+  }
+  let next = groups;
+  let changed = false;
+  for (const cat of targetCategories) {
+    const before = groups[cat];
+    const rest = before.filter((t) => !groupSet.has(normalize(t.tag)));
+    const after = cat === insertCategory && picked ? [picked, ...rest] : rest;
+    if (after.length !== before.length || after.some((t, i) => t !== before[i])) {
+      if (!changed) {
+        next = { ...groups };
+        changed = true;
+      }
+      next[cat] = after;
+    }
+  }
+  return changed ? next : groups;
 }
 
 function applyTagAction(
@@ -433,6 +482,7 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
         action.toTarget,
         action.toCategory,
         action.index,
+        action.preserveDuplicate,
       );
     case 'setAllCategories': {
       let next = state;
@@ -440,6 +490,19 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
         next = applyTagAction(next, { type: 'setAll', target: action.target, category, enabled: action.enabled });
       }
       return next;
+    }
+    case 'pickOneInCategories': {
+      const allowed = allowedPromptCategories(state, action.target);
+      if (!allowed?.includes(action.insertCategory)) return state;
+      const categories = action.categories.filter((c) => allowed.includes(c));
+      if (action.target === BASE) {
+        const base = pickOneAcrossGroups(state.base, categories, action.insertCategory, action.group, action.tag);
+        return base === state.base ? state : { ...state, base };
+      }
+      return updateCharacter(state, action.target, (c) => {
+        const tags = pickOneAcrossGroups(c.tags, categories, action.insertCategory, action.group, action.tag);
+        return tags === c.tags ? c : { ...c, tags };
+      });
     }
     case 'addMany': {
       let next = state;
