@@ -214,6 +214,16 @@ function extractBlockDeclarations(blockBody: string): Record<string, string> {
   return result;
 }
 
+function extractLightThemeBlock(css: string): Record<string, string> | null {
+  const stripped = stripCssComments(css);
+  const rootMatch = /:root\s*\{/.exec(stripped);
+  if (!rootMatch) return null;
+  const open = rootMatch.index + rootMatch[0].length - 1;
+  const close = findMatchingBrace(stripped, open);
+  if (close === -1) return null;
+  return extractBlockDeclarations(stripped.slice(open + 1, close));
+}
+
 function extractDarkThemeBlocks(css: string): {
   mediaDark: Record<string, string> | null;
   explicitDark: Record<string, string> | null;
@@ -280,6 +290,62 @@ describe('デザインガイド規約チェック', () => {
     expect(explicitDark).not.toBeNull();
     expect(Object.keys(mediaDark ?? {}).length).toBeGreaterThan(0);
     expect(mediaDark).toEqual(explicitDark);
+  });
+
+  it('tokens.css に Precision Studio の必須セマンティックトークンがライト・ダーク両方で定義されている', () => {
+    const tokensCss = fs.readFileSync(path.join(ROOT_DIR, 'src/styles/tokens.css'), 'utf8');
+    const light = extractLightThemeBlock(tokensCss);
+    const { explicitDark } = extractDarkThemeBlocks(tokensCss);
+
+    expect(light).not.toBeNull();
+    expect(explicitDark).not.toBeNull();
+
+    const requiredThemeTokens = [
+      '--surface-canvas',
+      '--surface-sunken',
+      '--surface-default',
+      '--surface-raised',
+      '--surface-hover',
+      '--surface-overlay',
+      '--text',
+      '--muted',
+      '--text-subtle',
+      '--border-subtle',
+      '--border-default',
+      '--border-strong',
+      '--accent',
+      '--accent-hover',
+      '--accent-text',
+      '--accent-soft',
+      '--accent-border',
+      '--status-weight',
+      '--status-weight-soft',
+      '--status-weight-border',
+      '--status-danger',
+      '--status-danger-soft',
+      '--status-danger-border',
+      '--status-success',
+      '--status-success-soft',
+      '--status-success-border',
+      '--status-info',
+      '--status-info-soft',
+      '--status-info-border',
+      '--status-ref',
+      '--status-ref-soft',
+      '--status-ref-border',
+      '--shadow-card',
+      '--shadow-pop',
+    ];
+
+    for (const token of requiredThemeTokens) {
+      expect(light, `:root に ${token} がありません`).toHaveProperty(token);
+      expect(explicitDark, `dark ブロックに ${token} がありません`).toHaveProperty(token);
+    }
+
+    // 既存画面の後方互換エイリアスが :root に維持されていること
+    for (const legacyToken of ['--bg', '--surface', '--surface-2', '--border', '--danger', '--weighted', '--radius', '--shadow']) {
+      expect(light, `:root に互換エイリアス ${legacyToken} がありません`).toHaveProperty(legacyToken);
+    }
   });
 
   it('@media (pointer: coarse) が touch.css 以外に存在しない', () => {

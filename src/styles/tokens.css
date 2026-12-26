@@ -1,51 +1,109 @@
-/* ---- tokens ---- */
+/* ---- tokens (Precision Studio) ---- */
 :root {
-  --bg: #f4f5f8;
-  --surface: #ffffff;
-  --surface-2: #eef0f4;
-  --text: #1c2029;
-  --muted: #5d6878;
-  --border: #d6dbe3;
-  --accent: #4f46e5;
-  --accent-hover: #4338ca;
+  /* サーフェス階層（Canvas → Sunken → Default → Raised → Overlay） */
+  --surface-canvas: #f1f3f8;
+  --surface-sunken: #e7ebf3;
+  --surface-default: #ffffff;
+  --surface-raised: #ffffff;
+  --surface-hover: #f4f6fa;
+  --surface-overlay: rgb(255 255 255 / 0.88);
+
+  /* 文字色 */
+  --text: #151923;
+  --muted: #525c70;
+  --text-subtle: #586278;
+
+  /* ボーダー階層（繊細な 1px ヘアライン → 標準 → ホバー強調） */
+  --border-subtle: rgb(15 23 42 / 0.08);
+  --border-default: rgb(15 23 42 / 0.14);
+  --border-strong: rgb(15 23 42 / 0.24);
+
+  /* ブランドアクセント（Indigo） */
+  --accent: #4353e8;
+  --accent-hover: #3544d4;
   --accent-text: #ffffff;
-  --accent-soft: #e9e8ff;
-  --danger: #c0262d;
-  /* 白文字を載せる塗りつぶし危険操作用（ダーク時の --danger では白文字のコントラストが不足するため分離） */
+  --accent-soft: #ebeefe;
+  --accent-border: rgb(67 83 232 / 0.3);
+
+  /* 意味別ステータスカラー（重み・危険・成功・情報・精密参照） */
+  --status-weight: #a64b00;
+  --status-weight-soft: #fef3e2;
+  --status-weight-border: rgb(166 75 0 / 0.28);
+
+  --status-danger: #c0262d;
+  --status-danger-soft: #fdecec;
+  --status-danger-border: rgb(192 38 45 / 0.28);
+
+  --status-success: #157a3c;
+  --status-success-soft: #e8f8ee;
+  --status-success-border: rgb(21 122 60 / 0.28);
+
+  --status-info: #0c6b86;
+  --status-info-soft: #e6f6fa;
+  --status-info-border: rgb(12 107 134 / 0.28);
+
+  --status-ref: #6d28d9;
+  --status-ref-soft: #f1ebfe;
+  --status-ref-border: rgb(109 40 217 / 0.28);
+
+  /* 白文字を載せる塗りつぶし危険操作用（ダーク時の --status-danger では白文字のコントラストが不足するため分離） */
   --danger-fill: #c0262d;
   --danger-fill-hover: #a51f25;
   --danger-fill-soft: rgb(192 38 45 / 0.35);
   --danger-fill-text: #ffffff;
-  --weighted: #b45309;
-  --toast-bg: #1c2029;
+
+  /* 既存機能別 CSS 向け互換エイリアス（Phase 4 完了時に整理） */
+  --bg: var(--surface-canvas);
+  --surface: var(--surface-default);
+  --surface-2: var(--surface-sunken);
+  --border: var(--border-default);
+  --danger: var(--status-danger);
+  --weighted: var(--status-weight);
+
+  /* 通知・背景幕 */
+  --toast-bg: #151923;
   --toast-text: #ffffff;
-  --backdrop: rgb(0 0 0 / 0.5);
+  --backdrop: rgb(15 23 42 / 0.48);
   /* テーマ非連動。ビューアなど強い暗転が要る背景幕と、候補表示中に周りを覆うグレー */
-  --backdrop-strong: rgb(0 0 0 / 0.75);
-  --suggest-dim: rgb(128 128 128 / 0.3);
-  /* 生成画像の上に載るボタン。下地の明暗に左右されないよう、カラースキームでは変えない */
-  --scrim-bg: rgb(0 0 0 / 0.45);
+  --backdrop-strong: rgb(0 0 0 / 0.78);
+  --suggest-dim: rgb(15 23 42 / 0.26);
+
+  /* 生成画像の上に載る操作 UI。下地の明暗に左右されないよう、カラースキームでは変えない */
+  --scrim-bg: rgb(16 18 26 / 0.64);
+  --scrim-bg-hover: rgb(16 18 26 / 0.84);
+  --scrim-border: rgb(255 255 255 / 0.18);
   --scrim-text: #ffffff;
-  --overlay-text: #1c2029;
+  --overlay-text: #151923;
   --overlay-bg: #ffffff;
   --overlay-bg-hover: #eef0f4;
   --overlay-border: #d6dbe3;
-  --overlay-done-text: #1c2029;
+  --overlay-done-text: #151923;
   --overlay-done-bg: #b8bec8;
   --overlay-done-bg-hover: #a8b0bc;
   --overlay-done-border: #a8b0bc;
+
+  /* 角丸（Precision Studio: 6 / 8 / 12 / 999） */
   --radius-sm: 6px;
   --radius-md: 8px;
-  --radius-lg: 10px;
+  --radius-lg: 12px;
   --radius-pill: 999px;
   --radius: var(--radius-lg);
+
+  /* タイポグラフィスケール */
   --text-xs: 0.75rem;
   --text-caption: 0.8rem;
   --text-sm: 0.85rem;
-  --text-base: 1rem;
+  --text-base: 0.95rem;
   --text-lg: 1.1rem;
-  --shadow: 0 1px 2px rgb(15 20 30 / 0.06), 0 1px 1px rgb(15 20 30 / 0.04);
-  --shadow-pop: 0 8px 24px rgb(15 20 30 / 0.14);
+
+  /* 影・モーション */
+  --shadow-card: 0 1px 2px rgb(15 23 42 / 0.05), 0 1px 1px rgb(15 23 42 / 0.03);
+  --shadow-pop: 0 10px 28px rgb(15 23 42 / 0.14), 0 2px 6px rgb(15 23 42 / 0.06);
+  --shadow: var(--shadow-card);
+  --blur-overlay: 14px;
+  --motion-fast: 120ms ease;
+  --motion-normal: 200ms ease;
+
   color-scheme: light;
 
   /* 重なり順。間に挟めるよう 10 刻みにし、下にあるものほど手前に出る */
@@ -80,53 +138,113 @@
 @media (prefers-color-scheme: dark) {
   /* data-theme 未設定時（システム連動）は OS 設定に追従する。light を選んだときは上書きしない。 */
   :root:not([data-theme='light']) {
-    --bg: #12141a;
-    --surface: #1b1e26;
-    --surface-2: #242833;
-    --text: #e6e8ee;
-    --muted: #9aa3b2;
-    --border: #333947;
-    --accent: #8b85ff;
-    --accent-hover: #a29dff;
-    --accent-text: #12141a;
-    --accent-soft: #2c2a52;
-    --danger: #ff7b7f;
-    --weighted: #f0a54a;
-    --toast-bg: #e6e8ee;
-    --toast-text: #12141a;
-    --shadow: none;
+    --surface-canvas: #0e1016;
+    --surface-sunken: #13161f;
+    --surface-default: #181c26;
+    --surface-raised: #212634;
+    --surface-hover: #262c3c;
+    --surface-overlay: rgb(24 28 38 / 0.88);
+
+    --text: #eaedf5;
+    --muted: #9ba5b9;
+    --text-subtle: #8f99b0;
+
+    --border-subtle: rgb(226 232 240 / 0.08);
+    --border-default: rgb(226 232 240 / 0.14);
+    --border-strong: rgb(226 232 240 / 0.24);
+
+    --accent: #94a0ff;
+    --accent-hover: #aab4ff;
+    --accent-text: #0e1016;
+    --accent-soft: #1f2540;
+    --accent-border: rgb(148 160 255 / 0.36);
+
+    --status-weight: #f6ad55;
+    --status-weight-soft: rgb(246 173 85 / 0.16);
+    --status-weight-border: rgb(246 173 85 / 0.35);
+
+    --status-danger: #ff7b82;
+    --status-danger-soft: rgb(255 123 130 / 0.16);
+    --status-danger-border: rgb(255 123 130 / 0.35);
+
+    --status-success: #4ade80;
+    --status-success-soft: rgb(74 222 128 / 0.15);
+    --status-success-border: rgb(74 222 128 / 0.32);
+
+    --status-info: #38bdf8;
+    --status-info-soft: rgb(56 189 248 / 0.15);
+    --status-info-border: rgb(56 189 248 / 0.32);
+
+    --status-ref: #cb9aff;
+    --status-ref-soft: rgb(203 154 255 / 0.16);
+    --status-ref-border: rgb(203 154 255 / 0.34);
+
+    --toast-bg: #eaedf5;
+    --toast-text: #0e1016;
+    --backdrop: rgb(0 0 0 / 0.62);
+    --shadow-card: inset 0 1px 0 rgb(255 255 255 / 0.03);
+    --shadow-pop: 0 12px 32px rgb(0 0 0 / 0.56);
     --neon-primary: #22d3ee;
     --neon-secondary: #c084fc;
     --neon-glow: rgb(34 211 238 / 0.5);
     --neon-glow-strong: rgb(192 132 252 / 0.42);
     --neon-surface: rgb(18 20 26 / 0.94);
-    --shadow-pop: 0 8px 24px rgb(0 0 0 / 0.5);
     color-scheme: dark;
   }
 }
 
 /* 手動でダークを選んだときは OS 設定に関わらず強制する。 */
 :root[data-theme='dark'] {
-  --bg: #12141a;
-  --surface: #1b1e26;
-  --surface-2: #242833;
-  --text: #e6e8ee;
-  --muted: #9aa3b2;
-  --border: #333947;
-  --accent: #8b85ff;
-  --accent-hover: #a29dff;
-  --accent-text: #12141a;
-  --accent-soft: #2c2a52;
-  --danger: #ff7b7f;
-  --weighted: #f0a54a;
-  --toast-bg: #e6e8ee;
-  --toast-text: #12141a;
-  --shadow: none;
+  --surface-canvas: #0e1016;
+  --surface-sunken: #13161f;
+  --surface-default: #181c26;
+  --surface-raised: #212634;
+  --surface-hover: #262c3c;
+  --surface-overlay: rgb(24 28 38 / 0.88);
+
+  --text: #eaedf5;
+  --muted: #9ba5b9;
+  --text-subtle: #8f99b0;
+
+  --border-subtle: rgb(226 232 240 / 0.08);
+  --border-default: rgb(226 232 240 / 0.14);
+  --border-strong: rgb(226 232 240 / 0.24);
+
+  --accent: #94a0ff;
+  --accent-hover: #aab4ff;
+  --accent-text: #0e1016;
+  --accent-soft: #1f2540;
+  --accent-border: rgb(148 160 255 / 0.36);
+
+  --status-weight: #f6ad55;
+  --status-weight-soft: rgb(246 173 85 / 0.16);
+  --status-weight-border: rgb(246 173 85 / 0.35);
+
+  --status-danger: #ff7b82;
+  --status-danger-soft: rgb(255 123 130 / 0.16);
+  --status-danger-border: rgb(255 123 130 / 0.35);
+
+  --status-success: #4ade80;
+  --status-success-soft: rgb(74 222 128 / 0.15);
+  --status-success-border: rgb(74 222 128 / 0.32);
+
+  --status-info: #38bdf8;
+  --status-info-soft: rgb(56 189 248 / 0.15);
+  --status-info-border: rgb(56 189 248 / 0.32);
+
+  --status-ref: #cb9aff;
+  --status-ref-soft: rgb(203 154 255 / 0.16);
+  --status-ref-border: rgb(203 154 255 / 0.34);
+
+  --toast-bg: #eaedf5;
+  --toast-text: #0e1016;
+  --backdrop: rgb(0 0 0 / 0.62);
+  --shadow-card: inset 0 1px 0 rgb(255 255 255 / 0.03);
+  --shadow-pop: 0 12px 32px rgb(0 0 0 / 0.56);
   --neon-primary: #22d3ee;
   --neon-secondary: #c084fc;
   --neon-glow: rgb(34 211 238 / 0.5);
   --neon-glow-strong: rgb(192 132 252 / 0.42);
   --neon-surface: rgb(18 20 26 / 0.94);
-  --shadow-pop: 0 8px 24px rgb(0 0 0 / 0.5);
   color-scheme: dark;
 }

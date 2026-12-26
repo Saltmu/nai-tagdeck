@@ -65,7 +65,8 @@
 
   .mode-btn,
   .size-option,
-  .reference-type-btn {
+  .reference-type-btn,
+  .segmented-item {
     min-height: 44px;
   }
 

@@ -1,10 +1,10 @@
 /* ---- cards ---- */
 .card {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow);
-  padding: 0.75rem;
+  background: var(--surface-default);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+  padding: 0.85rem;
 }
 
 .dictionary > * + * {
@@ -22,19 +22,32 @@
 .card-title {
   margin: 0;
   font-size: var(--text-base);
+  font-weight: 700;
+  letter-spacing: -0.01em;
 }
 
 .accordion-list {
   display: flex;
   flex-direction: column;
-  gap: 0.4rem;
-  margin-top: 0.6rem;
+  gap: 0.45rem;
+  margin-top: 0.65rem;
 }
 
 .accordion {
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-sunken);
+  padding: 0.55rem 0.8rem;
+  transition: border-color var(--motion-fast), background-color var(--motion-fast);
+}
+
+.accordion:hover {
+  border-color: var(--border-default);
+}
+
+.accordion[open] {
+  background: var(--surface-default);
+  border-color: var(--border-default);
 }
 
 .accordion summary {
@@ -57,7 +70,7 @@
   flex-direction: column;
   align-items: flex-start;
   gap: 0.5rem;
-  margin-top: 0.5rem;
+  margin-top: 0.55rem;
 }
 
 .accordion-body .hint {
@@ -79,4 +92,3 @@
   color: var(--muted);
   font-size: var(--text-sm);
 }
-

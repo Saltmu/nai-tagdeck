@@ -13,7 +13,7 @@
     colorScheme = document.querySelector('meta[name="color-scheme"]');
     if (colorScheme) colorScheme.setAttribute('content', stored);
     themeColor = document.querySelector('meta[name="theme-color"]');
-    if (themeColor) themeColor.setAttribute('content', stored === 'dark' ? '#1b1e26' : '#4f46e5');
+    if (themeColor) themeColor.setAttribute('content', stored === 'dark' ? '#181c26' : '#4353e8');
   } catch {
     // localStorage が使えない環境では OS 追従のままにする。
   }
