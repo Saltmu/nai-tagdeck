@@ -15,6 +15,8 @@ export interface TagInputDraft {
 
 interface Props {
   category?: CategoryKey;
+  /** 集約カテゴリ表示時：候補優先・空欄一覧の対象とする複数カテゴリ。 */
+  categories?: readonly CategoryKey[];
   label: string;
   placeholder?: string;
   entries: DictEntry[];
@@ -29,7 +31,7 @@ interface Props {
   draftRef?: RefObject<TagInputDraft>;
 }
 
-export function TagInput({ category, label, placeholder, entries, onAdd, onAddMany, onPick, onExpandedChange, interactions, draftRef }: Props) {
+export function TagInput({ category, categories, label, placeholder, entries, onAdd, onAddMany, onPick, onExpandedChange, interactions, draftRef }: Props) {
   const [text, setText] = useState(() => draftRef?.current.text ?? '');
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
@@ -42,9 +44,13 @@ export function TagInput({ category, label, placeholder, entries, onAdd, onAddMa
   const typed = interactions ? splitInteraction(text) : { interaction: null, body: text };
   const interaction = typed.interaction ?? picked;
   const query = typed.body;
+  const preferredCategories = useMemo<readonly CategoryKey[]>(
+    () => (categories && categories.length > 0 ? categories : category ? [category] : []),
+    [categories, category],
+  );
   const suggestions = useMemo(() => {
     if (!open || query.includes(',')) return [];
-    const list = suggest(entries, query, { category, showCategoryOnEmpty: true });
+    const list = suggest(entries, query, { category, categories, showCategoryOnEmpty: true });
     if (!interaction) return list;
     // 接頭辞を付け替えると "hug" と "target#hug" が同じになるので1つにまとめる
     const seen = new Set<string>();
@@ -54,7 +60,7 @@ export function TagInput({ category, label, placeholder, entries, onAdd, onAddMa
       seen.add(key);
       return true;
     });
-  }, [open, entries, query, category, interaction]);
+  }, [open, entries, query, category, categories, interaction]);
   const expanded = suggestions.length > 0;
   const { areaRef, rowRef, popupRef, listRef, layout } = useSuggestionPopup(expanded, suggestions, active, setOpen);
 
@@ -244,7 +250,7 @@ export function TagInput({ category, label, placeholder, entries, onAdd, onAddMa
               >
                 <span className="suggestion-tag">{withInteraction(entry.tag, interaction)}</span>
                 {entry.alias && <span className="suggestion-alias">{entry.alias}</span>}
-                {entry.category !== category && <span className="chip">{categoryLabel(entry.category)}</span>}
+                {!preferredCategories.includes(entry.category) && <span className="chip">{categoryLabel(entry.category)}</span>}
               </li>
             ))}
           </ul>

@@ -131,7 +131,7 @@ afterEach(async () => {
 });
 
 it('registers a base tag with an alias, category, and row weight from inline TagRowEditor without a separate row dictionary button', async () => {
-  await addTag('背景・場所', 'custom flower');
+  await addTag('背景', 'custom flower');
 
   // タグ行の独立した辞書登録ボタンは廃止されている
   expect(container.querySelector('button[aria-label="custom flower を辞書に登録"]')).toBeNull();
@@ -143,13 +143,18 @@ it('registers a base tag with an alias, category, and row weight from inline Tag
   const editBtn = container.querySelector<HTMLButtonElement>('button[aria-label="custom flower を編集"]')!;
   await click(editBtn);
 
+  // 未登録タグであっても辞書反映チェックボックスは既定 OFF
+  const dictCheck = container.querySelector<HTMLInputElement>('.tag-edit-dict-check input[type="checkbox"]')!;
+  expect(dictCheck.checked).toBe(false);
+
   const aliasInput = container.querySelector<HTMLInputElement>('input[aria-label="custom flower の日本語名・読み"]')!;
   const catSelect = container.querySelector<HTMLSelectElement>('select[aria-label="custom flower のカテゴリ"]')!;
   expect(catSelect.value).toBe('');
 
   await type(aliasInput, '特別な花 とくべつなはな');
+  expect(dictCheck.checked).toBe(true);
   await act(async () => {
-    catSelect.value = JSON.stringify(['base', 'effect']);
+    catSelect.value = JSON.stringify(['base', 'composition']);
     catSelect.dispatchEvent(new Event('change', { bubbles: true }));
   });
 
@@ -160,33 +165,39 @@ it('registers a base tag with an alias, category, and row weight from inline Tag
   expect(api.getEntries()[0]).toMatchObject({
     tag: 'custom flower',
     alias: '特別な花 とくべつなはな',
-    category: 'effect',
+    category: 'composition',
     default_weight: 1.05,
   });
   expect(api.notifications).toContain('「custom flower」（特別な花 とくべつなはな）を辞書に登録しました');
 });
 
-it('registers from a character row and negative pane with the matching default category', async () => {
+it('registers from a character row and negative pane with the matching default category when dictionary sync is checked', async () => {
   // キャラ追加して切り替え
   const addCharBtn = container.querySelector<HTMLButtonElement>('button[aria-label="キャラクターを追加"]')!;
   await click(addCharBtn);
   const charTab = [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((el) => el.textContent === 'キャラ1')!;
   await click(charTab);
 
-  await addTag('キャラ1 / 外見', 'silver hair');
+  await addTag('キャラ1 / 人物', 'silver hair');
   await click(container.querySelector<HTMLButtonElement>('button[aria-label="silver hair を編集"]')!);
   const charCat = container.querySelector<HTMLSelectElement>('select[aria-label="silver hair のカテゴリ"]')!;
   expect(charCat.value).toBe('');
+  const charDictCheck = container.querySelector<HTMLInputElement>('.tag-edit-dict-check input[type="checkbox"]')!;
+  expect(charDictCheck.checked).toBe(false);
+  await click(charDictCheck);
   await click(container.querySelector<HTMLButtonElement>('button[aria-label="保存"]')!);
-  expect(api.getEntries().some((e) => e.tag === 'silver hair' && e.category === 'appearance')).toBe(true);
+  expect(api.getEntries().some((e) => e.tag === 'silver hair' && e.category === 'subject')).toBe(true);
 
-  // ネガティブタブでも同様に登録できる
+  // ネガティブタブでも同様に登録できる（既定 OFF のため明示的にチェックしてから保存）
   const negTab = [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((el) => el.textContent === 'ネガティブ')!;
   await click(negTab);
   await addTag('ネガティブ（Undesired Content）', 'blurry');
   await click(container.querySelector<HTMLButtonElement>('button[aria-label="blurry を編集"]')!);
   const negCat = container.querySelector<HTMLSelectElement>('select[aria-label="blurry のカテゴリ"]')!;
   expect(negCat.value).toBe('negative');
+  const negDictCheck = container.querySelector<HTMLInputElement>('.tag-edit-dict-check input[type="checkbox"]')!;
+  expect(negDictCheck.checked).toBe(false);
+  await click(negDictCheck);
   await click(container.querySelector<HTMLButtonElement>('button[aria-label="保存"]')!);
   expect(api.getEntries().some((e) => e.tag === 'blurry' && e.category === 'negative')).toBe(true);
 });
@@ -195,7 +206,7 @@ it('keeps the inline editor open and displays an error when saving to dictionary
   api.setSave(async () => {
     throw new Error('disk full');
   });
-  await addTag('背景・場所', 'smile');
+  await addTag('背景', 'smile');
   await click(container.querySelector<HTMLButtonElement>('button[aria-label="smile を編集"]')!);
   await type(container.querySelector<HTMLInputElement>('input[aria-label="smile の日本語名・読み"]')!, '笑顔');
   await click(container.querySelector<HTMLButtonElement>('button[aria-label="保存"]')!);

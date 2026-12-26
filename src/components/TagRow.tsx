@@ -1,7 +1,7 @@
 import { memo, useCallback, useState } from 'react';
 import type { PromptCategoryKey, TargetId, WorkTag, WorkspaceCategoryKey } from '../types';
 import { categoryLabel } from '../lib/categories';
-import { WEIGHT_MAX, WEIGHT_MIN, WEIGHT_STEP, clampWeight } from '../lib/prompt';
+import { WEIGHT_MAX, WEIGHT_MIN, WEIGHT_STEP, clampWeight, isNeutralWeight } from '../lib/prompt';
 import { highlightTag } from '../lib/tagSearch';
 import { useWindowPointerDrag } from '../hooks/useWindowPointerDrag';
 import type { RegisterTagDraft } from '../hooks/useTagRegistration';
@@ -31,12 +31,16 @@ interface Props {
   aliases?: string | readonly string[];
   /** 現在のカテゴリ（単体編集からの辞書登録の初期値に使う）。 */
   currentCategory?: WorkspaceCategoryKey;
-  /** 辞書に登録済みのタグか（単体編集の辞書登録チェック初期値に使う）。 */
+  /** 集約表示時の現在カテゴリ表示名。 */
+  currentCategoryLabel?: string;
+  /** 辞書に登録済みのタグか（単体編集の補助情報）。 */
   isKnown?: boolean;
   /** 単体編集からの辞書登録・更新ハンドラ。 */
   onSaveDictionary?: (draft: RegisterTagDraft) => Promise<string | null>;
   /** 未分類カテゴリからの移動先一覧。 */
   moveDestinations?: readonly PromptCategoryKey[];
+  /** 未分類移動先ボタン・セレクトの表示名解決関数（省略時は categoryLabel）。 */
+  formatMoveCategoryLabel?: (category: PromptCategoryKey) => string;
   /** 単語ベクトルで推定した移動先候補カテゴリ（ベースの未分類行に表示）。 */
   suggestedCategory?: PromptCategoryKey;
   onMoveCategory?: (id: string, to: PromptCategoryKey) => void;
@@ -87,9 +91,11 @@ export const TagRow = memo(function TagRow({
   onRemove,
   aliases,
   currentCategory,
+  currentCategoryLabel,
   isKnown = true,
   onSaveDictionary,
   moveDestinations,
+  formatMoveCategoryLabel = categoryLabel,
   suggestedCategory,
   onMoveCategory,
   moveTargets,
@@ -112,6 +118,7 @@ export const TagRow = memo(function TagRow({
   const handleWeightChange = useCallback((weight: number) => onWeight(tag.id, weight), [onWeight, tag.id]);
   const step = (delta: number) => onWeight(tag.id, clampWeight(tag.weight + delta));
   const isEditing = editing && !sorting;
+  const weightTone = tag.weight <= 0 ? ' is-negative' : isNeutralWeight(tag.weight) ? '' : ' is-weighted';
   const aliasList = typeof aliases === 'string' ? (aliases ? [aliases] : []) : (aliases ?? []);
   const aliasText = aliasList.join(' / ');
 
@@ -125,6 +132,7 @@ export const TagRow = memo(function TagRow({
           pendingMove={pendingMove}
           error={error}
           currentCategory={currentCategory}
+          currentCategoryLabel={currentCategoryLabel}
           isKnown={isKnown}
           moveTargets={moveTargets}
           onDraftChange={setDraft}
@@ -186,7 +194,7 @@ export const TagRow = memo(function TagRow({
           >
             <EditIcon />
           </button>
-          <div className="weight-control">
+          <div className={`weight-control${weightTone}`}>
             <button
               type="button"
               className="step-btn"
@@ -221,11 +229,11 @@ export const TagRow = memo(function TagRow({
             <button
               type="button"
               className="btn btn-small tag-category-suggest"
-              aria-label={`${tag.tag} を候補カテゴリ「${categoryLabel(suggestedCategory)}」へ移動`}
-              title={`候補カテゴリ「${categoryLabel(suggestedCategory)}」へ移動`}
+              aria-label={`${tag.tag} を候補カテゴリ「${formatMoveCategoryLabel(suggestedCategory)}」へ移動`}
+              title={`候補カテゴリ「${formatMoveCategoryLabel(suggestedCategory)}」へ移動`}
               onClick={() => onMoveCategory(tag.id, suggestedCategory)}
             >
-              候補: {categoryLabel(suggestedCategory)}
+              候補: {formatMoveCategoryLabel(suggestedCategory)}
             </button>
           )}
           {moveDestinations && onMoveCategory && (
@@ -239,7 +247,9 @@ export const TagRow = memo(function TagRow({
               }}
             >
               <option value="" disabled>移動先</option>
-              {moveDestinations.map((key) => <option key={key} value={key}>{categoryLabel(key)}</option>)}
+              {moveDestinations.map((key) => (
+                <option key={key} value={key}>{formatMoveCategoryLabel(key)}</option>
+              ))}
             </select>
           )}
         </>

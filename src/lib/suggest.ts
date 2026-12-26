@@ -88,6 +88,8 @@ export interface SuggestOptions {
   limit?: number;
   /** このカテゴリのエントリを先に並べる。 */
   category?: CategoryKey;
+  /** 集約カテゴリ向け：複数カテゴリのエントリを先に並べる（空欄時も対象）。 */
+  categories?: readonly CategoryKey[];
   /** 空欄では指定カテゴリの全登録タグを件数制限なしで返す。 */
   showCategoryOnEmpty?: boolean;
 }
@@ -95,21 +97,38 @@ export interface SuggestOptions {
 export function suggest(
   entries: readonly DictEntry[],
   query: string,
-  { limit = 8, category, showCategoryOnEmpty = false }: SuggestOptions = {},
+  { limit = 8, category, categories, showCategoryOnEmpty = false }: SuggestOptions = {},
 ): Suggestion[] {
   const q = normalize(query);
   const index = getSuggestIndex(entries);
+  const preferredList: readonly CategoryKey[] =
+    categories && categories.length > 0 ? categories : category ? [category] : [];
+  const preferredSet = preferredList.length > 0 ? new Set(preferredList) : null;
+
   if (!q) {
-    if (!showCategoryOnEmpty || !category) return [];
-    let cached = index.byCategory.get(category);
-    if (!cached) {
-      cached = entries
-        .filter((entry) => entry.category === category)
-        .sort((a, b) => a.sort_order - b.sort_order || a.tag.localeCompare(b.tag))
-        .map((entry) => ({ entry, matchedBy: 'tag' as const }));
-      index.byCategory.set(category, cached);
+    if (!showCategoryOnEmpty || preferredList.length === 0) return [];
+    if (preferredList.length === 1) {
+      const single = preferredList[0]!;
+      let cached = index.byCategory.get(single);
+      if (!cached) {
+        cached = entries
+          .filter((entry) => entry.category === single)
+          .sort((a, b) => a.sort_order - b.sort_order || a.tag.localeCompare(b.tag))
+          .map((entry) => ({ entry, matchedBy: 'tag' as const }));
+        index.byCategory.set(single, cached);
+      }
+      return cached.slice();
     }
-    return cached.slice();
+    const orderMap = new Map(preferredList.map((k, i) => [k, i]));
+    return entries
+      .filter((entry) => preferredSet!.has(entry.category))
+      .sort(
+        (a, b) =>
+          (orderMap.get(a.category) ?? 0) - (orderMap.get(b.category) ?? 0) ||
+          a.sort_order - b.sort_order ||
+          a.tag.localeCompare(b.tag),
+      )
+      .map((entry) => ({ entry, matchedBy: 'tag' as const }));
   }
 
   const hits: Array<{ entry: DictEntry; matchedBy: MatchKind; exact: boolean }> = [];
@@ -124,8 +143,8 @@ export function suggest(
     if (byExact !== 0) return byExact;
     const byRank = RANK[a.matchedBy] - RANK[b.matchedBy];
     if (byRank !== 0) return byRank;
-    if (category) {
-      const byCat = Number(b.entry.category === category) - Number(a.entry.category === category);
+    if (preferredSet) {
+      const byCat = Number(preferredSet.has(b.entry.category)) - Number(preferredSet.has(a.entry.category));
       if (byCat !== 0) return byCat;
     }
     const bySort = a.entry.sort_order - b.entry.sort_order;

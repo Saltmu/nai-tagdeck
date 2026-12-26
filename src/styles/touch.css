@@ -1,7 +1,8 @@
 @media (pointer: coarse) {
   .editor-actions-text,
   .editor-actions-panel > .btn,
-  .tag-category-suggest {
+  .tag-category-suggest,
+  .quick-pick-chip {
     min-height: 44px;
   }
 

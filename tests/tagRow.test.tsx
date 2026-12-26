@@ -431,3 +431,31 @@ it('moves only when dictionary checkbox is unchecked, and saves to dictionary + 
   });
   expect(onMoveTag).toHaveBeenCalledWith('1', 'base', 'appearance');
 });
+
+it('defaults the dictionary checkbox to OFF even for unknown tags and reflects weight tone on the unified stepper', async () => {
+  const onSaveDictionary = vi.fn(async () => null);
+  const weightedTag: WorkTag = { id: 'w1', tag: 'brand new tag', enabled: true, weight: 1.25 };
+  await act(async () => root.render(
+    <ul>
+      <TagRow
+        tag={weightedTag}
+        currentCategory="subject"
+        isKnown={false}
+        onSaveDictionary={onSaveDictionary}
+        onToggle={() => {}}
+        onWeight={() => {}}
+        onEdit={onEdit}
+        onRemove={onRemove}
+      />
+    </ul>,
+  ));
+
+  expect(container.querySelector('.weight-control')?.classList.contains('is-weighted')).toBe(true);
+
+  await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="brand new tag を編集"]')!.click());
+  const dictCheck = container.querySelector<HTMLInputElement>('.tag-edit-dict-check input[type="checkbox"]')!;
+  expect(dictCheck.checked).toBe(false);
+
+  await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="保存"]')!.click());
+  expect(onSaveDictionary).not.toHaveBeenCalled();
+});

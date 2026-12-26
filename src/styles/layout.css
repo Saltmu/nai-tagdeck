@@ -13,10 +13,13 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.4rem 0.75rem;
-  padding: 0.5rem max(0.75rem, env(safe-area-inset-right)) 0.5rem max(0.75rem, env(safe-area-inset-left));
-  background: var(--surface);
-  border-bottom: 1px solid var(--border);
+  gap: 0.35rem 0.75rem;
+  min-height: 50px;
+  padding: 0.4rem max(0.75rem, env(safe-area-inset-right)) 0.4rem max(0.75rem, env(safe-area-inset-left));
+  background: var(--surface-overlay);
+  backdrop-filter: blur(var(--blur-overlay));
+  -webkit-backdrop-filter: blur(var(--blur-overlay));
+  border-bottom: 1px solid var(--border-subtle);
 }
 
 .app-title {
@@ -34,7 +37,7 @@
   flex: none;
 }
 
-/* ヘッダー内のタブ。ラベルは狭い画面でも出す（生成ボタンをドックに移して空いた分） */
+/* ヘッダー内のタブ。狭い画面ではセグメント切替として中央に配置する */
 .tabbar {
   flex: 1 1 auto;
   min-width: 0;
@@ -43,25 +46,59 @@
   gap: 0.25rem;
 }
 
+@media (max-width: 1099px) {
+  .tabbar {
+    flex: 0 1 auto;
+    margin-inline: auto;
+    padding: 2px;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    background: var(--surface-sunken);
+    gap: 2px;
+  }
+}
+
 .tab {
   position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.4rem;
-  padding: 0.42rem 0.85rem;
+  gap: 0.35rem;
+  min-height: 34px;
+  padding: 0.32rem 0.75rem;
   border: 1px solid transparent;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--muted);
+  font-size: var(--text-sm);
   font-weight: 600;
   cursor: pointer;
+  touch-action: manipulation;
+  transition:
+    background-color var(--motion-fast),
+    border-color var(--motion-fast),
+    color var(--motion-fast),
+    box-shadow var(--motion-fast);
+}
+
+.tab:hover:not([aria-current='page']) {
+  color: var(--text);
+  background: var(--surface-hover);
 }
 
 .tab[aria-current='page'] {
-  border-color: var(--accent);
+  border-color: var(--accent-border);
   color: var(--accent);
   background: var(--accent-soft);
+}
+
+@media (max-width: 1099px) {
+  .tabbar .tab[aria-current='page'] {
+    border-color: transparent;
+    background: var(--surface-raised);
+    color: var(--text);
+    box-shadow: var(--shadow-card);
+  }
 }
 
 .header-actions {
@@ -91,19 +128,21 @@
   align-items: center;
   gap: 0.25rem;
   min-height: 34px;
-  padding: 0.2rem 0.5rem;
-  border: 1px solid var(--border);
+  padding: 0.2rem 0.55rem;
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-pill);
-  background: var(--surface-2);
+  background: var(--surface-sunken);
   color: var(--text);
   font-size: var(--text-sm);
   font-weight: 600;
   cursor: pointer;
   touch-action: manipulation;
+  transition: border-color var(--motion-fast), color var(--motion-fast), background-color var(--motion-fast);
 }
 
 .header-anlas-btn:hover:not(:disabled) {
-  border-color: var(--accent);
+  border-color: var(--accent-border);
+  background: var(--surface-hover);
   color: var(--accent);
 }
 
@@ -119,8 +158,9 @@
 }
 
 .header-anlas.is-error .header-anlas-btn {
-  border-color: var(--danger);
-  color: var(--danger);
+  border-color: var(--status-danger-border);
+  background: var(--status-danger-soft);
+  color: var(--status-danger);
 }
 
 .header-anlas-text {
@@ -128,50 +168,52 @@
 }
 
 .tab-settings {
-  padding: 0.45rem;
-  min-width: 36px;
-  min-height: 36px;
+  padding: 0.4rem;
+  min-width: 34px;
+  min-height: 34px;
+  border-radius: var(--radius-md);
 }
 
 /* 狭い画面でも画面切替のラベルは表示する（アイコンのみだとどれが何か分からないため、ヘッダーのタブ左右余白を詰めて 1 行に収める幅） */
 @media (max-width: 804px) {
   .tab {
-    padding: 0.45rem 0.55rem;
+    padding: 0.32rem 0.55rem;
   }
 }
 
 /* 極小画面でヘッダータブが折り返さないよう余白と間隔をさらに詰める */
 @media (max-width: 389px) {
   .tab {
-    padding: 0.45rem 0.35rem;
+    padding: 0.32rem 0.4rem;
   }
 
   .tabbar {
-    gap: 0.15rem;
+    gap: 1px;
   }
 }
 
 .tab-count {
-  min-width: 1.5em;
+  min-width: 1.45em;
   padding: 0 0.4em;
   border-radius: var(--radius-pill);
-  background: var(--surface-2);
-  color: var(--muted);
+  background: var(--accent-soft);
+  color: var(--accent);
   font-size: var(--text-xs);
-  font-weight: 500;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 .app-main {
   max-width: 1320px;
   margin: 0 auto;
-  padding: 0.75rem max(0.75rem, env(safe-area-inset-right)) 0.75rem max(0.75rem, env(safe-area-inset-left));
+  padding: 0.65rem max(0.75rem, env(safe-area-inset-right)) 0.75rem max(0.75rem, env(safe-area-inset-left));
 }
 
 .error-banner {
   margin: 0;
   padding: 0.6rem 1rem;
-  background: var(--danger);
-  color: var(--accent-text);
+  background: var(--danger-fill);
+  color: var(--danger-fill-text);
 }
 
 /* アイコン（icons.tsx の svg 共通） */
@@ -183,7 +225,7 @@
 /* 狭い画面でブランド文字を隠しピクトのみにしてヘッダーを 1 行に収める */
 @media (max-width: 519px) {
   .app-header {
-    gap: 0.4rem;
+    gap: 0.35rem;
   }
 
   .app-title .brand-wordmark {
@@ -237,4 +279,3 @@
     padding-top: 0.75rem;
   }
 }
-

@@ -37,6 +37,7 @@ export type WorkspaceAction =
   /** category が 'negative' のときは target によらずネガティブを操作する。 */
   | (TagAction & { target: TargetId; category: WorkspaceCategoryKey })
   | { type: 'addMany'; items: readonly AddTagItem[] }
+  | { type: 'setAllCategories'; target: TargetId; categories: readonly PromptCategoryKey[]; enabled: boolean }
   | {
       type: 'moveTag';
       fromTarget: TargetId;
@@ -44,6 +45,7 @@ export type WorkspaceAction =
       id: string;
       toTarget: TargetId;
       toCategory: PromptCategoryKey;
+      index?: number;
     }
   | { type: 'addCharacter' }
   | { type: 'duplicateCharacter'; id: string }
@@ -282,6 +284,7 @@ function moveTagBetweenGroups(
   id: string,
   toTarget: TargetId,
   toCategory: PromptCategoryKey,
+  index?: number,
 ): Workspace {
   if (fromTarget === toTarget && fromCategory === toCategory) return state;
   const fromKeys = allowedPromptCategories(state, fromTarget);
@@ -299,7 +302,16 @@ function moveTagBetweenGroups(
   const key = normalize(tag.tag);
   const exists = destList.some((t) => normalize(t.tag) === key);
   const nextSource = sourceList.filter((t) => t.id !== tag.id);
-  const nextDest = exists ? destList : [...destList, tag];
+  let nextDest: WorkTag[];
+  if (exists) {
+    nextDest = destList;
+  } else if (index !== undefined) {
+    const insertAt = Math.min(Math.max(index, 0), destList.length);
+    nextDest = [...destList];
+    nextDest.splice(insertAt, 0, tag);
+  } else {
+    nextDest = [...destList, tag];
+  }
 
   if (fromTarget === toTarget) {
     if (fromTarget === BASE) {
@@ -420,7 +432,15 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
         action.id,
         action.toTarget,
         action.toCategory,
+        action.index,
       );
+    case 'setAllCategories': {
+      let next = state;
+      for (const category of action.categories) {
+        next = applyTagAction(next, { type: 'setAll', target: action.target, category, enabled: action.enabled });
+      }
+      return next;
+    }
     case 'addMany': {
       let next = state;
       for (const item of action.items) {

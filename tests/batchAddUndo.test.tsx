@@ -86,7 +86,7 @@ afterEach(async () => {
 
 it('undoes comma-separated category TagInput addition in a single step', async () => {
   await act(async () => root.render(<Harness initial={emptyWorkspace()} />));
-  const input = container.querySelector<HTMLInputElement>('input[aria-label="外見にタグを追加"]')!;
+  const input = container.querySelector<HTMLInputElement>('input[aria-label="被写体にタグを追加"]')!;
   const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
   await act(async () => {
     setter.call(input, '1.2::long hair::, blue jacket, sunny park');
@@ -95,14 +95,21 @@ it('undoes comma-separated category TagInput addition in a single step', async (
   const addButton = input.parentElement!.querySelector<HTMLButtonElement>('button')!;
   await act(async () => addButton.click());
 
+  // 辞書一致するタグはグループ内の内部カテゴリへ自動振り分けし、範囲外は代表カテゴリ（subject）へ格納する
   expect(ws.base.appearance.map((t) => ({ tag: t.tag, weight: t.weight }))).toEqual([
     { tag: 'long hair', weight: 1.2 },
+  ]);
+  expect(ws.base.outfit.map((t) => ({ tag: t.tag, weight: t.weight }))).toEqual([
     { tag: 'blue jacket', weight: 1 },
+  ]);
+  expect(ws.base.subject.map((t) => ({ tag: t.tag, weight: t.weight }))).toEqual([
     { tag: 'sunny park', weight: 1 },
   ]);
 
   await act(async () => history.undo());
   expect(ws.base.appearance).toEqual([]);
+  expect(ws.base.outfit).toEqual([]);
+  expect(ws.base.subject).toEqual([]);
   expect(history.canUndo).toBe(false);
 });
 
@@ -131,18 +138,18 @@ it('undoes category clipboard paste in a single step', async () => {
     clipboard: { readText: async () => '1.2::jacket::, shirt, boots' },
   });
   await act(async () => root.render(<Harness initial={emptyWorkspace()} />));
-  const outfitDisclosure = [...container.querySelectorAll<HTMLButtonElement>('.disclosure')]
-    .find((btn) => btn.textContent?.includes('衣装'))!;
-  if (outfitDisclosure.getAttribute('aria-expanded') === 'false') {
-    await act(async () => outfitDisclosure.click());
+  const subjectDisclosure = [...container.querySelectorAll<HTMLButtonElement>('.disclosure')]
+    .find((btn) => btn.textContent?.includes('被写体'))!;
+  if (subjectDisclosure.getAttribute('aria-expanded') === 'false') {
+    await act(async () => subjectDisclosure.click());
   }
-  const pasteButton = outfitDisclosure.closest('section')!
+  const pasteButton = subjectDisclosure.closest('section')!
     .querySelector<HTMLButtonElement>('button[aria-label="貼り付け"]')!;
   await act(async () => pasteButton.click());
 
-  expect(ws.base.outfit.map((t) => t.tag)).toEqual(['jacket', 'shirt', 'boots']);
+  expect(ws.base.subject.map((t) => t.tag)).toEqual(['jacket', 'shirt', 'boots']);
 
   await act(async () => history.undo());
-  expect(ws.base.outfit).toEqual([]);
+  expect(ws.base.subject).toEqual([]);
   expect(history.canUndo).toBe(false);
 });

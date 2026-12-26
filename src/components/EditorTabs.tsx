@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type MutableRefObject, type RefObject } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type MutableRefObject, type ReactNode, type RefObject } from 'react';
 import type { Character, TargetId } from '../types';
 import { BASE, displayedCharacterName, MAX_CHARACTERS, MAX_ENABLED_CHARACTERS, NEGATIVE } from '../lib/workspace';
 
@@ -16,6 +16,10 @@ interface Props {
   onSelect: (target: TargetId) => void;
   onToggleCharacter: (id: string) => void;
   onAddCharacter: () => void;
+  /** 右端に並べる検索・表示切替ユーティリティ。 */
+  actions?: ReactNode;
+  /** 検索展開時にタブ行の下へ差し込むインライン検索欄。 */
+  searchSlot?: ReactNode;
 }
 
 export function EditorTabs({
@@ -32,6 +36,8 @@ export function EditorTabs({
   onSelect,
   onToggleCharacter,
   onAddCharacter,
+  actions,
+  searchSlot,
 }: Props) {
   const tabKeys = useMemo<TargetId[]>(() => [BASE, NEGATIVE, ...characters.map((c) => c.id)], [characters]);
   const [helpOpen, setHelpOpen] = useState(false);
@@ -78,93 +84,97 @@ export function EditorTabs({
       className={`editor-tabs${tabsStuck ? ' is-stuck' : ''}`}
       data-occludes={tabsStuck ? '' : undefined}
     >
-      <div className="editor-tabs-scroll">
-        <div className="editor-tablist" role="tablist" aria-label="編集対象" onKeyDown={onTabKeyDown}>
+      <div className="editor-tabs-bar">
+        <div className="editor-tabs-scroll">
+          <div className="editor-tablist" role="tablist" aria-label="編集対象" onKeyDown={onTabKeyDown}>
+            <button
+              ref={(el) => { tabRefs.current.set(BASE, el); }}
+              type="button"
+              role="tab"
+              id={`${idPrefix}-tab-${BASE}`}
+              tabIndex={paneTarget === BASE ? 0 : -1}
+              aria-selected={!activeCharacterId && !negativeSelected}
+              aria-controls={paneTarget === BASE ? panelId : undefined}
+              className="editor-tab"
+              onClick={() => onSelect(BASE)}
+            >
+              ベース
+            </button>
+            <button
+              ref={(el) => { tabRefs.current.set(NEGATIVE, el); }}
+              type="button"
+              role="tab"
+              id={`${idPrefix}-tab-${NEGATIVE}`}
+              tabIndex={paneTarget === NEGATIVE ? 0 : -1}
+              aria-selected={negativeSelected}
+              aria-controls={paneTarget === NEGATIVE ? panelId : undefined}
+              className="editor-tab editor-tab-negative"
+              onClick={() => onSelect(NEGATIVE)}
+            >
+              ネガティブ
+            </button>
+            {characters.map((c, i) => {
+              const name = displayedCharacterName(c, i);
+              const locked = !c.enabled && enabledCount >= MAX_ENABLED_CHARACTERS;
+              const isSelected = c.id === activeCharacterId;
+              return (
+                <div key={c.id} className="editor-tab-wrap" role="presentation">
+                  <input
+                    type="checkbox"
+                    className="editor-tab-check"
+                    checked={c.enabled}
+                    disabled={locked}
+                    aria-label={`${name} を生成に含める`}
+                    title={
+                      locked
+                        ? `生成対象は最大${MAX_ENABLED_CHARACTERS}人です。他のキャラクターのチェックを外してください`
+                        : 'OFF にすると出力・生成から外します'
+                    }
+                    onChange={() => onToggleCharacter(c.id)}
+                  />
+                  <button
+                    ref={(el) => { tabRefs.current.set(c.id, el); }}
+                    type="button"
+                    role="tab"
+                    id={`${idPrefix}-tab-${c.id}`}
+                    tabIndex={isSelected ? 0 : -1}
+                    aria-selected={isSelected}
+                    aria-controls={isSelected ? panelId : undefined}
+                    className={`editor-tab editor-tab-character${c.enabled ? '' : ' is-off'}`}
+                    onClick={() => onSelect(c.id)}
+                  >
+                    {name}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
           <button
-            ref={(el) => { tabRefs.current.set(BASE, el); }}
             type="button"
-            role="tab"
-            id={`${idPrefix}-tab-${BASE}`}
-            tabIndex={paneTarget === BASE ? 0 : -1}
-            aria-selected={!activeCharacterId && !negativeSelected}
-            aria-controls={paneTarget === BASE ? panelId : undefined}
-            className="editor-tab"
-            onClick={() => onSelect(BASE)}
+            className="editor-tab editor-tab-add"
+            aria-label="キャラクターを追加"
+            title="キャラクターを追加"
+            disabled={characters.length >= MAX_CHARACTERS}
+            onClick={onAddCharacter}
           >
-            ベース
+            ＋
           </button>
           <button
-            ref={(el) => { tabRefs.current.set(NEGATIVE, el); }}
+            ref={helpBtnRef}
             type="button"
-            role="tab"
-            id={`${idPrefix}-tab-${NEGATIVE}`}
-            tabIndex={paneTarget === NEGATIVE ? 0 : -1}
-            aria-selected={negativeSelected}
-            aria-controls={paneTarget === NEGATIVE ? panelId : undefined}
-            className="editor-tab editor-tab-negative"
-            onClick={() => onSelect(NEGATIVE)}
+            className="help-btn editor-tab-help"
+            aria-label="複数キャラクターの描き方の説明"
+            aria-expanded={helpOpen}
+            aria-controls={helpOpen ? helpId : undefined}
+            title="複数キャラクターの描き方"
+            onClick={() => setHelpOpen((v) => !v)}
           >
-            ネガティブ
+            ?
           </button>
-          {characters.map((c, i) => {
-            const name = displayedCharacterName(c, i);
-            const locked = !c.enabled && enabledCount >= MAX_ENABLED_CHARACTERS;
-            const isSelected = c.id === activeCharacterId;
-            return (
-              <div key={c.id} className="editor-tab-wrap" role="presentation">
-                <input
-                  type="checkbox"
-                  className="editor-tab-check"
-                  checked={c.enabled}
-                  disabled={locked}
-                  aria-label={`${name} を生成に含める`}
-                  title={
-                    locked
-                      ? `生成対象は最大${MAX_ENABLED_CHARACTERS}人です。他のキャラクターのチェックを外してください`
-                      : 'OFF にすると出力・生成から外します'
-                  }
-                  onChange={() => onToggleCharacter(c.id)}
-                />
-                <button
-                  ref={(el) => { tabRefs.current.set(c.id, el); }}
-                  type="button"
-                  role="tab"
-                  id={`${idPrefix}-tab-${c.id}`}
-                  tabIndex={isSelected ? 0 : -1}
-                  aria-selected={isSelected}
-                  aria-controls={isSelected ? panelId : undefined}
-                  className={`editor-tab editor-tab-character${c.enabled ? '' : ' is-off'}`}
-                  onClick={() => onSelect(c.id)}
-                >
-                  {name}
-                </button>
-              </div>
-            );
-          })}
         </div>
-        <button
-          type="button"
-          className="editor-tab editor-tab-add"
-          aria-label="キャラクターを追加"
-          title="キャラクターを追加"
-          disabled={characters.length >= MAX_CHARACTERS}
-          onClick={onAddCharacter}
-        >
-          ＋
-        </button>
-        <button
-          ref={helpBtnRef}
-          type="button"
-          className="help-btn editor-tab-help"
-          aria-label="複数キャラクターの描き方の説明"
-          aria-expanded={helpOpen}
-          aria-controls={helpOpen ? helpId : undefined}
-          title="複数キャラクターの描き方"
-          onClick={() => setHelpOpen((v) => !v)}
-        >
-          ?
-        </button>
+        {actions}
       </div>
+      {searchSlot}
       {helpOpen && (
         <div ref={helpPopoverRef} id={helpId} className="editor-help-popover" role="region" aria-label="複数キャラクターの描き方">
           <div className="editor-help-head">
@@ -180,7 +190,7 @@ export function EditorTabs({
           </div>
           <p className="hint">
             複数のキャラクターを描くときは、タブ末尾の「＋」でキャラクターを追加し、キャラクターごとにタグを分けて登録します（V4 以降のキャラクタープロンプト）。
-            人数（2girls など）や背景・画風はベースに書き、各キャラは「被写体」の girl / boy / other ボタンで種類を選びます（人数は付けません）。
+            人数（2girls など）や背景・画風はベースに書き、各キャラは「人物」の girl / boy / other ボタンで種類を選びます（人数は付けません）。
             キャラ同士の動作はそれぞれのキャラの「ポーズ」に書き、する側に source#、される側に target#、お互いなら両方に mutual# を付けます（例: source#hug と
             target#hug、両方に mutual#holding hands）。「ポーズ」の入力欄の上のボタンで付けられます。
           </p>

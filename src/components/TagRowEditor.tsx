@@ -23,6 +23,8 @@ interface Props {
   pendingMove: string;
   error: string | null;
   currentCategory?: WorkspaceCategoryKey;
+  /** 集約表示時の現在カテゴリ見出し（省略時は currentCategory の表示名）。 */
+  currentCategoryLabel?: string;
   isKnown?: boolean;
   moveTargets?: readonly MoveTargetGroup[];
   onDraftChange: (value: string) => void;
@@ -41,7 +43,7 @@ export function TagRowEditor({
   pendingMove,
   error,
   currentCategory,
-  isKnown = true,
+  currentCategoryLabel,
   moveTargets,
   onDraftChange,
   onPendingMoveChange,
@@ -54,7 +56,8 @@ export function TagRowEditor({
   const errorId = useId();
   const [aliasDraft, setAliasDraft] = useState(aliasText);
   const [fallbackDictCategory, setFallbackDictCategory] = useState<CategoryKey>(() => defaultDictCategory(currentCategory));
-  const [saveToDict, setSaveToDict] = useState(!isKnown);
+  // 辞書反映チェックボックスは未登録タグも含めて既定 OFF にする。
+  const [saveToDict, setSaveToDict] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const visibleMoveTargets = moveTargets
@@ -185,7 +188,11 @@ export function TagRowEditor({
                   onChange={(e) => onPendingMoveChange(e.target.value)}
                 >
                   <option value="">
-                    {currentCategory ? `${categoryLabel(currentCategory)}（現在）` : '現在のまま'}
+                    {currentCategoryLabel
+                      ? `${currentCategoryLabel}（現在）`
+                      : currentCategory
+                        ? `${categoryLabel(currentCategory)}（現在）`
+                        : '現在のまま'}
                   </option>
                   {visibleMoveTargets.length === 1
                     ? visibleMoveTargets[0]!.options.map((opt) => {
