@@ -3,6 +3,7 @@ import type { CategoryKey, PromptCategoryKey, TargetId, WorkTag, WorkspaceCatego
 import { isImeComposing } from '../lib/browser';
 import { CATEGORY_KEYS, categoryLabel } from '../lib/categories';
 import { splitInteraction } from '../lib/interaction';
+import { normalize } from '../lib/tagText';
 import type { RegisterTagDraft } from '../hooks/useTagRegistration';
 import type { MoveTargetGroup } from './TagRow';
 import { CheckIcon, CloseIcon } from './icons';
@@ -44,6 +45,7 @@ export function TagRowEditor({
   error,
   currentCategory,
   currentCategoryLabel,
+  isKnown,
   moveTargets,
   onDraftChange,
   onPendingMoveChange,
@@ -83,6 +85,8 @@ export function TagRowEditor({
     Boolean(onSaveDictionary) &&
     hasMoveTargets &&
     ((!selectedMove && currentCategory === 'unclassified') || selectedMove?.category === 'unclassified');
+  const willPreserveExistingDictCategory =
+    Boolean(isKnown) && !selectedMove && normalize(draft) === normalize(tag.tag);
 
   const commit = async () => {
     if (saving) return;
@@ -246,7 +250,11 @@ export function TagRowEditor({
             </label>
           )}
           {isStayingUnclassifiedForDict && (
-            <p className="hint tag-edit-move-note">未分類のまま辞書登録する場合は「被写体」に登録されます。</p>
+            <p className="hint tag-edit-move-note">
+              {willPreserveExistingDictCategory
+                ? '既存の辞書登録があるため、登録済みのカテゴリを保ったまま読み・重みを更新します。'
+                : '未分類のまま新規に辞書登録する場合は「被写体」に登録されます。'}
+            </p>
           )}
         </div>
       )}

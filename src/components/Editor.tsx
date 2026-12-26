@@ -176,17 +176,19 @@ export function Editor({
   const promptCategories = active ? CHARACTER_CATEGORY_KEYS : PROMPT_CATEGORY_KEYS;
   const baseUnclassifiedDraftRef = useRef<TagInputDraft>({ text: '', picked: null });
   const [baseUnclassifiedHasDraft, setBaseUnclassifiedHasDraft] = useState(false);
+  const [charUnclassifiedDraftId, setCharUnclassifiedDraftId] = useState<string | null>(null);
   const showBaseUnclassified = workspace.base.unclassified.length > 0 || baseUnclassifiedHasDraft;
+  const activeCharHasUnclassifiedDraft = activeId !== undefined && charUnclassifiedDraftId === activeId;
 
   const paneOpenKeys = useMemo<readonly WorkspaceCategoryKey[]>(() => {
     if (negativeSelected) return ['negative'];
     if (active) {
       const keys = CHARACTER_CATEGORY_GROUPS.map((g) => g.id);
-      return active.tags.unclassified.length > 0 ? [...keys, 'unclassified'] : keys;
+      return active.tags.unclassified.length > 0 || activeCharHasUnclassifiedDraft ? [...keys, 'unclassified'] : keys;
     }
     const keys = BASE_CATEGORY_GROUPS.map((g) => g.id);
     return showBaseUnclassified ? [...keys, 'unclassified'] : keys;
-  }, [negativeSelected, active, showBaseUnclassified]);
+  }, [negativeSelected, active, activeCharHasUnclassifiedDraft, showBaseUnclassified]);
 
   const baseGroups = useMemo(
     () =>
@@ -300,6 +302,9 @@ export function Editor({
             peerCenters={peerCenters}
             characterTargets={characterTargets}
             aliasMap={aliasMap}
+            onUnclassifiedDraftPresenceChange={(hasDraft) =>
+              setCharUnclassifiedDraftId((prev) => (hasDraft ? active.id : prev === active.id ? null : prev))
+            }
           />
         ) : (
           <div className="category-grid editor-pane">

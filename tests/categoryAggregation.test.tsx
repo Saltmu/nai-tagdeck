@@ -3,7 +3,6 @@ import { act, useReducer } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CategorySection } from '../src/components/CategorySection';
-import { CharacterCard } from '../src/components/CharacterCard';
 import { DialogProvider } from '../src/components/Dialogs';
 import { Editor } from '../src/components/Editor';
 import type { Dictionary } from '../src/hooks/useDictionary';
@@ -692,35 +691,53 @@ describe('カテゴリ集約と集約カード内操作', () => {
     await act(async () => setVal(unclInput(), ''));
     expect(unclSection()).toBeNull();
 
-    // キャラカード側でも同様
+    // キャラタブでもドラフトのみ残った未分類セクションが「すべて閉じる」「すべて開く」の対象になる
     const wsChar: Workspace = emptyWorkspace();
     wsChar.characters = [
       { id: 'c1', name: 'キャラ1', enabled: true, tags: { ...emptyGroups(), unclassified: [makeTag('cu1', 'char mystery')] } },
     ];
-    function CharHarness() {
+    function CharEditorHarness() {
       const [ws, dispatch] = useReducer(workspaceReducer, wsChar);
       return (
         <DialogProvider>
-          <CharacterCard
-            character={ws.characters[0]!}
-            index={0}
-            count={1}
+          <Editor
+            workspace={ws}
             dispatch={dispatch}
-            entries={[]}
+            loaded
+            dictionary={emptyDict}
             syntax="numeric"
-            isKnown={() => false}
             onCopy={vi.fn()}
             notify={vi.fn()}
-            sharedNegative=""
-            enabledCount={1}
+            presets={emptyPresets}
+            characterNegative=""
+            onCharacterNegativeChange={vi.fn()}
+            shown
           />
         </DialogProvider>
       );
     }
-    await act(async () => root.render(<CharHarness />));
+    await act(async () => root.render(<CharEditorHarness />));
+    const charTab = [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((b) =>
+      b.textContent?.includes('キャラ1'),
+    )!;
+    await act(async () => charTab.click());
     await act(async () => setVal(unclInput(), 'char draft'));
     await act(async () => unclSection()!.querySelector<HTMLButtonElement>('button[aria-label="char mystery を削除"]')!.click());
     expect(unclSection()).not.toBeNull();
+    expect(unclInput().value).toBe('char draft');
+
+    const toggleDisplayAction = async (label: string) => {
+      const summary = container.querySelector<HTMLElement>('.tag-list-actions details summary')!;
+      await act(async () => summary.click());
+      const btn = [...container.querySelectorAll<HTMLButtonElement>('.tag-list-actions button')].find(
+        (b) => b.textContent === label,
+      )!;
+      await act(async () => btn.click());
+    };
+    await toggleDisplayAction('すべて閉じる');
+    expect(unclSection()!.querySelector<HTMLButtonElement>('.disclosure')!.getAttribute('aria-expanded')).toBe('false');
+    await toggleDisplayAction('すべて開く');
+    expect(unclSection()!.querySelector<HTMLButtonElement>('.disclosure')!.getAttribute('aria-expanded')).toBe('true');
     expect(unclInput().value).toBe('char draft');
   });
 });

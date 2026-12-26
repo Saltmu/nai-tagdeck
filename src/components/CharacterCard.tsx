@@ -46,6 +46,8 @@ interface Props {
   characterTargets?: readonly { id: string; label: string }[];
   /** Editor から共有されるエイリアス索引。 */
   aliasMap?: ReadonlyMap<string, readonly string[]>;
+  /** 未分類入力欄の未確定ドラフト有無が変わったときの通知（すべて開く／閉じる対象に反映する）。 */
+  onUnclassifiedDraftPresenceChange?: (hasDraft: boolean) => void;
 }
 
 export function CharacterCard({
@@ -67,6 +69,7 @@ export function CharacterCard({
   peerCenters = [],
   characterTargets,
   aliasMap,
+  onUnclassifiedDraftPresenceChange,
 }: Props) {
   const { id, enabled, tags } = character;
   const name = displayedCharacterName(character, index);
@@ -95,6 +98,10 @@ export function CharacterCard({
 
   const unclassifiedDraftRef = useRef<TagInputDraft>({ text: '', picked: null });
   const [unclassifiedHasDraft, setUnclassifiedHasDraft] = useState(false);
+  const handleUnclassifiedDraftPresenceChange = (hasDraft: boolean) => {
+    setUnclassifiedHasDraft(hasDraft);
+    onUnclassifiedDraftPresenceChange?.(hasDraft);
+  };
   const characterGroups =
     tags.unclassified.length > 0 || unclassifiedHasDraft
       ? [...CHARACTER_CATEGORY_GROUPS, UNCLASSIFIED_CATEGORY_GROUP]
@@ -269,7 +276,7 @@ export function CharacterCard({
             characters={characterTargets}
             aliasMap={aliasMap}
             draftRef={group.id === 'unclassified' ? unclassifiedDraftRef : undefined}
-            onDraftPresenceChange={group.id === 'unclassified' ? setUnclassifiedHasDraft : undefined}
+            onDraftPresenceChange={group.id === 'unclassified' ? handleUnclassifiedDraftPresenceChange : undefined}
           />
         ))}
       </div>
