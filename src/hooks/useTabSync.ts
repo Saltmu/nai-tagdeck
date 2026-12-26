@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { migrateNegative } from '../lib/backup';
 import * as db from '../lib/db';
 import type { AppDataReplacement, AppDataSnapshot, KVKey, SyncMeta } from '../lib/db';
+import { createKVBatchWriter, type KVBatchWriter } from '../lib/kvBatch';
 import { getDataResetSignal } from '../lib/reset';
 import { isStaleWriteError, publishTabSync, subscribeTabSync, type TabSyncMeta, type TabSyncType } from '../lib/tabSync';
 import { hasNegative } from '../lib/workspace';
@@ -92,6 +93,7 @@ export interface SyncBridge {
   autosaveEpoch?: number;
   isAutosaveSuspended?: () => boolean;
   getAutosaveEpoch?: () => number;
+  kvBatch?: KVBatchWriter;
 }
 
 interface TabSyncPorts {
@@ -162,6 +164,7 @@ export function useTabSync(ports: TabSyncPorts): TabSyncController {
   const migrationErrorRef = useRef<string | null>(null);
   const autosaveSuspendedRef = useRef(false);
   const autosaveEpochRef = useRef(0);
+  const kvBatchRef = useRef<KVBatchWriter | null>(null);
 
   const noteConflict = useCallback((reason: TabSyncType, meta?: TabSyncMeta) => {
     const seq = ++noticeSeqRef.current;
@@ -207,6 +210,7 @@ export function useTabSync(ports: TabSyncPorts): TabSyncController {
     lastLoadedMetaRef.current = result.data.meta;
     if (options.resetHistory) {
       autosaveEpochRef.current += 1;
+      kvBatchRef.current?.reset();
       setAutosaveEpoch(autosaveEpochRef.current);
       portsRef.current.onBeforeReloadApply();
     }
@@ -282,6 +286,29 @@ export function useTabSync(ports: TabSyncPorts): TabSyncController {
     if (meta) lastLoadedMetaRef.current = meta;
     publishTabSync('updated', meta);
   }, []);
+
+  const kvBatch = useMemo(() => createKVBatchWriter({
+    isLocked,
+    isAutosaveSuspended,
+    getAutosaveEpoch,
+    onPersisted,
+    onStaleWrite,
+  }), [isLocked, isAutosaveSuspended, getAutosaveEpoch, onPersisted, onStaleWrite]);
+  kvBatchRef.current = kvBatch;
+
+  useEffect(() => {
+    const onPageHide = () => kvBatch.flush();
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') kvBatch.flush();
+    };
+    window.addEventListener('pagehide', onPageHide);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      window.removeEventListener('pagehide', onPageHide);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      kvBatch.dispose();
+    };
+  }, [kvBatch]);
 
   const reloadLatest = useCallback(() => {
     const current = conflictRef.current;
@@ -361,6 +388,7 @@ export function useTabSync(ports: TabSyncPorts): TabSyncController {
         if (resetSignal.aborted) return;
         lastLoadedMetaRef.current = nextMeta;
         autosaveEpochRef.current += 1;
+        kvBatchRef.current?.reset();
         setAutosaveEpoch(autosaveEpochRef.current);
         const commitRev = ++commitRevRef.current;
         setCommitted({ revision: commitRev, kv: replacement.kv });
@@ -394,6 +422,7 @@ export function useTabSync(ports: TabSyncPorts): TabSyncController {
       // 復元完了前に保留中の自動保存タイマー・pagehide・visibilitychange が後続キューへ割り込むのを防ぐ
       autosaveSuspendedRef.current = true;
       autosaveEpochRef.current += 1;
+      kvBatchRef.current?.reset();
       try {
         const replacement = typeof prepare === 'function' ? await prepare() : prepare;
         resetSignal.throwIfAborted();
@@ -414,6 +443,7 @@ export function useTabSync(ports: TabSyncPorts): TabSyncController {
         resetSignal.throwIfAborted();
         lastLoadedMetaRef.current = nextMeta;
         autosaveEpochRef.current += 1;
+        kvBatchRef.current?.reset();
         portsRef.current.onBeforeReloadApply();
         const rev = ++snapshotRevRef.current;
         // 各フックへスナップショットとして適用することで、正規化後の実参照がそのまま保存基準になり不要な再保存を防ぐ
@@ -452,6 +482,7 @@ export function useTabSync(ports: TabSyncPorts): TabSyncController {
     autosaveEpoch,
     isAutosaveSuspended,
     getAutosaveEpoch,
+    kvBatch,
   }), [
     conflict,
     isLocked,
@@ -463,6 +494,7 @@ export function useTabSync(ports: TabSyncPorts): TabSyncController {
     autosaveEpoch,
     isAutosaveSuspended,
     getAutosaveEpoch,
+    kvBatch,
   ]);
 
   return {

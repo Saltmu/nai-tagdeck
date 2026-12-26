@@ -54,6 +54,7 @@ export function usePersistence<T>(
   const committedRevision = committed?.revision ?? 0;
   const locked = sync?.locked ?? false;
   const autosaveEpoch = sync?.autosaveEpoch ?? 0;
+  const kvBatch = sync?.kvBatch ?? null;
 
   // 単独利用（sync なし）: 従来どおり getKV で読み込む
   useEffect(() => {
@@ -112,10 +113,36 @@ export function usePersistence<T>(
     return () => { active = false; };
   }, [hasSync, key, snapshotRevision, resetSignal]);
 
+  // 共有バッチ保存キューにコミット・エラー通知ハンドラを登録する
+  useEffect(() => {
+    if (!kvBatch) return;
+    return kvBatch.register(key, {
+      onCommitted: (committedValue: unknown) => {
+        const tracker = synced.current;
+        if (tracker && tracker.key === key) {
+          tracker.value = committedValue as T;
+        }
+        onSavedRef.current?.();
+        if (stateRef.current.status !== 'idle' || stateRef.current.error !== null) {
+          setState((prev) => ({ ...prev, loaded: true, status: 'idle', error: null }));
+        }
+      },
+      onError: (error: unknown) => {
+        setState((prev) => ({
+          ...prev,
+          loaded: true,
+          status: 'error',
+          error: `変更を保存できません (${key}): ${String(error)}`,
+        }));
+      },
+    });
+  }, [kvBatch, key]);
+
   // 優先保存（replaceAllAppData）が完了したら、コミット済みの値を保存基準に合わせ過去の保存エラーも消す
   useEffect(() => {
     const latestCommitted = committedRef.current;
     if (!latestCommitted || committedRevision === 0) return;
+    kvBatch?.clearKey(key);
     const tracker = synced.current;
     if (tracker && tracker.key === key) {
       tracker.value = latestCommitted.kv[key] as T;
@@ -124,7 +151,7 @@ export function usePersistence<T>(
       setState((prev) => ({ ...prev, loaded: true, status: 'idle', error: null }));
     }
     onSavedRef.current?.();
-  }, [committedRevision, key]);
+  }, [committedRevision, key, kvBatch]);
 
   // 変更をデバウンスして書き戻す
   useEffect(() => {
@@ -135,10 +162,21 @@ export function usePersistence<T>(
       return;
     }
     const tracker = synced.current;
-    if (tracker.inFlight === 0 && Object.is(tracker.value, value)) return;
+    const inFlight = kvBatch ? kvBatch.isInFlight(key) : tracker.inFlight > 0;
+    const hasPending = kvBatch ? kvBatch.hasPending(key) : false;
+    if (!inFlight && !hasPending && Object.is(tracker.value, value)) return;
     if (locked || syncRef.current?.isLocked() || syncRef.current?.isAutosaveSuspended?.()) return;
 
     const effectEpoch = syncRef.current?.getAutosaveEpoch?.() ?? autosaveEpoch;
+    if (kvBatch) {
+      if (!inFlight && Object.is(tracker.value, value)) {
+        kvBatch.clearKey(key);
+        return;
+      }
+      kvBatch.stage(key, value, { delayMs, resetSignal, effectEpoch });
+      return;
+    }
+
     let active = true;
     let pending = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -195,7 +233,7 @@ export function usePersistence<T>(
       window.removeEventListener('pagehide', onPageHide);
       document.removeEventListener('visibilitychange', onVisibilityChange);
     };
-  }, [key, value, current.loaded, current.appliedRevision, hasSync, snapshotRevision, delayMs, resetSignal, locked, autosaveEpoch]);
+  }, [key, value, current.loaded, current.appliedRevision, hasSync, snapshotRevision, delayMs, resetSignal, locked, autosaveEpoch, kvBatch]);
 
   return current;
 }

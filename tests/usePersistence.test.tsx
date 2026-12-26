@@ -4,10 +4,11 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { usePersistence, type PersistenceState } from '../src/hooks/usePersistence';
 import type { SyncBridge } from '../src/hooks/useTabSync';
-import { clearAllData, getKV, setKV, type KVKey } from '../src/lib/db';
+import { clearAllData, getKV, setKV, setKVs, type KVKey } from '../src/lib/db';
+import { createKVBatchWriter } from '../src/lib/kvBatch';
 import { resetAppData } from '../src/lib/reset';
 
-vi.mock('../src/lib/db', () => ({ clearAllData: vi.fn(), getKV: vi.fn(), setKV: vi.fn() }));
+vi.mock('../src/lib/db', () => ({ clearAllData: vi.fn(), getKV: vi.fn(), setKV: vi.fn(), setKVs: vi.fn() }));
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 let root: Root;
 let state: PersistenceState;
@@ -28,6 +29,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.mocked(getKV).mockReset();
   vi.mocked(setKV).mockReset().mockResolvedValue(undefined);
+  vi.mocked(setKVs).mockReset().mockResolvedValue(undefined);
   renders = 0;
   root = createRoot(document.createElement('div'));
 });
@@ -310,5 +312,227 @@ describe('persistent state', () => {
     await act(async () => root.render(<SyncHarness bridge={makeBridge()} />));
     expect(state.status).toBe('idle');
     expect(state.error).toBeNull();
+  });
+
+  it('batches same-render multi-key edits into one setKVs call and notifies once', async () => {
+    const onPersisted = vi.fn();
+    const onStaleWrite = vi.fn();
+    const kvBatch = createKVBatchWriter({
+      isLocked: () => false,
+      isAutosaveSuspended: () => false,
+      getAutosaveEpoch: () => 0,
+      onPersisted,
+      onStaleWrite,
+    });
+    const bridge: SyncBridge = {
+      locked: false,
+      isLocked: () => false,
+      onStaleWrite,
+      onPersisted,
+      snapshot: {
+        revision: 1,
+        data: {
+          dictionary: [],
+          kv: { workspace: 'w0', settings: 's0', generation: 'g0', presets: ['p1'], activePreset: 'p1' },
+          meta: { rev: 1, epoch: 0 },
+        },
+      },
+      loadError: null,
+      committed: null,
+      autosaveEpoch: 0,
+      isAutosaveSuspended: () => false,
+      getAutosaveEpoch: () => 0,
+      kvBatch,
+    };
+
+    let applyAll!: () => void;
+    let states!: { w: PersistenceState; a: PersistenceState; g: PersistenceState; s: PersistenceState };
+    function MultiHarness() {
+      const [w, setW] = useState<unknown>('init');
+      const [a, setA] = useState<unknown>('init');
+      const [g, setG] = useState<unknown>('init');
+      const [s, setS] = useState<unknown>('init');
+      applyAll = () => { setW('w1'); setA(null); setG('g1'); setS('s1'); };
+      const ws = usePersistence('workspace', w, (raw) => setW(raw), 20, bridge);
+      const as = usePersistence('activePreset', a, (raw) => setA(raw), 20, bridge);
+      const gs = usePersistence('generation', g, (raw) => setG(raw), 20, bridge);
+      const ss = usePersistence('settings', s, (raw) => setS(raw), 20, bridge);
+      states = { w: ws, a: as, g: gs, s: ss };
+      return null;
+    }
+
+    await act(async () => root.render(<MultiHarness />));
+    await tick();
+    // 初回読み込みだけでは書き込まない
+    expect(setKV).not.toHaveBeenCalled();
+    expect(setKVs).not.toHaveBeenCalled();
+    expect(onPersisted).not.toHaveBeenCalled();
+
+    await act(async () => applyAll());
+    await tick();
+
+    expect(setKVs).toHaveBeenCalledTimes(1);
+    expect(setKVs).toHaveBeenCalledWith({
+      workspace: 'w1',
+      activePreset: null,
+      generation: 'g1',
+      settings: 's1',
+    });
+    expect(setKV).not.toHaveBeenCalled();
+    expect(onPersisted).toHaveBeenCalledTimes(1);
+    expect(Object.values(states).every((st) => st.status === 'idle')).toBe(true);
+    kvBatch.dispose();
+  });
+
+  it('reports errors on batch failure, keeps unsaved keys for the next save, and avoids double flush on hide', async () => {
+    const onPersisted = vi.fn();
+    const onStaleWrite = vi.fn();
+    const kvBatch = createKVBatchWriter({
+      isLocked: () => false,
+      isAutosaveSuspended: () => false,
+      getAutosaveEpoch: () => 0,
+      onPersisted,
+      onStaleWrite,
+    });
+    const bridge: SyncBridge = {
+      locked: false,
+      isLocked: () => false,
+      onStaleWrite,
+      onPersisted,
+      snapshot: {
+        revision: 1,
+        data: {
+          dictionary: [],
+          kv: { workspace: 'w0', settings: undefined, generation: undefined, presets: [], activePreset: 'p1' },
+          meta: { rev: 1, epoch: 0 },
+        },
+      },
+      loadError: null,
+      committed: null,
+      autosaveEpoch: 0,
+      isAutosaveSuspended: () => false,
+      getAutosaveEpoch: () => 0,
+      kvBatch,
+    };
+
+    let changeBoth!: (w: unknown, a: unknown) => void;
+    let changeW!: (w: unknown) => void;
+    let wState!: PersistenceState;
+    let aState!: PersistenceState;
+    function PairHarness() {
+      const [w, setW] = useState<unknown>('init');
+      const [a, setA] = useState<unknown>('init');
+      changeBoth = (nw, na) => { setW(nw); setA(na); };
+      changeW = setW;
+      wState = usePersistence('workspace', w, (raw) => setW(raw), 20, bridge);
+      aState = usePersistence('activePreset', a, (raw) => setA(raw), 20, bridge);
+      return null;
+    }
+
+    vi.mocked(setKVs).mockRejectedValueOnce(new Error('second put failed'));
+    await act(async () => root.render(<PairHarness />));
+    await act(async () => changeBoth('w1', null));
+    await act(async () => kvBatch.flush());
+    await tick();
+
+    expect(setKVs).toHaveBeenCalledTimes(1);
+    expect(onPersisted).not.toHaveBeenCalled();
+    expect(wState.status).toBe('error');
+    expect(aState.status).toBe('error');
+
+    // 次の保存（workspace だけ再編集）でも、前回失敗した activePreset: null を失わない
+    await act(async () => changeW('w2'));
+    await act(async () => kvBatch.flush());
+    await tick();
+
+    expect(setKVs).toHaveBeenCalledTimes(2);
+    expect(setKVs).toHaveBeenLastCalledWith({ workspace: 'w2', activePreset: null });
+    expect(onPersisted).toHaveBeenCalledTimes(1);
+    expect(wState.status).toBe('idle');
+    expect(aState.status).toBe('idle');
+    kvBatch.dispose();
+  });
+
+  it('preserves edits made during an in-flight batch and discards stale queue items on epoch reset', async () => {
+    let finishFirst!: () => void;
+    let epoch = 0;
+    const onPersisted = vi.fn();
+    const onStaleWrite = vi.fn();
+    const kvBatch = createKVBatchWriter({
+      isLocked: () => false,
+      isAutosaveSuspended: () => false,
+      getAutosaveEpoch: () => epoch,
+      onPersisted,
+      onStaleWrite,
+    });
+    const controller = new AbortController();
+    const onCommittedW = vi.fn();
+    const onCommittedA = vi.fn();
+    kvBatch.register('workspace', { onCommitted: onCommittedW, onError: vi.fn() });
+    kvBatch.register('activePreset', { onCommitted: onCommittedA, onError: vi.fn() });
+
+    vi.mocked(setKVs).mockImplementationOnce(() => new Promise<void>((r) => { finishFirst = r; }));
+    kvBatch.stage('workspace', 'w1', { delayMs: 20, resetSignal: controller.signal, effectEpoch: 0 });
+    kvBatch.stage('activePreset', null, { delayMs: 20, resetSignal: controller.signal, effectEpoch: 0 });
+    kvBatch.flush();
+    await act(async () => { await Promise.resolve(); });
+
+    // 進行中に追加編集が入っても完了通知で消えない
+    kvBatch.stage('workspace', 'w2', { delayMs: 20, resetSignal: controller.signal, effectEpoch: 0 });
+    await act(async () => { finishFirst(); });
+
+    expect(onCommittedW).toHaveBeenCalledWith('w1');
+    expect(onCommittedA).toHaveBeenCalledWith(null);
+    expect(kvBatch.hasPending('workspace')).toBe(true);
+
+    // 次の書き込みが走る
+    await tick();
+    expect(setKV).toHaveBeenCalledExactlyOnceWith('workspace', 'w2');
+
+    // バックアップ復元・リセットで epoch が進むと、古いキューは復活しない
+    kvBatch.stage('workspace', 'stale', { delayMs: 20, resetSignal: controller.signal, effectEpoch: 0 });
+    epoch = 1;
+    kvBatch.reset();
+    await tick();
+    expect(setKV).toHaveBeenCalledTimes(1);
+    kvBatch.dispose();
+  });
+
+  it('does not double-save on flush + timer and treats StaleWriteError as conflict without partial commit', async () => {
+    const onPersisted = vi.fn();
+    const onStaleWrite = vi.fn();
+    const onErrorW = vi.fn();
+    const onErrorA = vi.fn();
+    const kvBatch = createKVBatchWriter({
+      isLocked: () => false,
+      isAutosaveSuspended: () => false,
+      getAutosaveEpoch: () => 0,
+      onPersisted,
+      onStaleWrite,
+    });
+    const controller = new AbortController();
+    kvBatch.register('workspace', { onCommitted: vi.fn(), onError: onErrorW });
+    kvBatch.register('activePreset', { onCommitted: vi.fn(), onError: onErrorA });
+
+    kvBatch.stage('workspace', 'w1', { delayMs: 20, resetSignal: controller.signal, effectEpoch: 0 });
+    kvBatch.stage('activePreset', 'p1', { delayMs: 20, resetSignal: controller.signal, effectEpoch: 0 });
+    kvBatch.flush();
+    kvBatch.flush();
+    await tick();
+    expect(setKVs).toHaveBeenCalledTimes(1);
+    expect(onPersisted).toHaveBeenCalledTimes(1);
+
+    vi.mocked(setKVs).mockRejectedValueOnce(Object.assign(new Error('stale'), { name: 'StaleWriteError', reason: 'updated' }));
+    kvBatch.stage('workspace', 'w2', { delayMs: 20, resetSignal: controller.signal, effectEpoch: 0 });
+    kvBatch.stage('activePreset', null, { delayMs: 20, resetSignal: controller.signal, effectEpoch: 0 });
+    await tick();
+
+    expect(onStaleWrite).toHaveBeenCalledWith('updated');
+    expect(onErrorW).not.toHaveBeenCalled();
+    expect(onErrorA).not.toHaveBeenCalled();
+    expect(onPersisted).toHaveBeenCalledTimes(1);
+    expect(kvBatch.hasPending('workspace')).toBe(true);
+    expect(kvBatch.hasPending('activePreset')).toBe(true);
+    kvBatch.dispose();
   });
 });

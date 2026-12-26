@@ -13,6 +13,7 @@ import {
   replaceAllEntries,
   setBaseMetaForTests,
   setKV,
+  setKVs,
   StaleWriteError,
 } from '../src/lib/db';
 import type { DictEntry } from '../src/types';
@@ -207,5 +208,94 @@ describe('db single-revision sync guard', () => {
 
     const after = await readAllAppData();
     expect(after.dictionary).toEqual([]);
+  });
+
+  it('atomically writes only specified KV keys, preserves null vs omission, and advances rev once', async () => {
+    await setKV('workspace', { v: 1 });
+    await setKV('settings', { weightSyntax: 'brace' });
+    await setKV('generation', { steps: 20 });
+    await setKV('presets', [{ id: 'p1', name: 'One' }]);
+    await setKV('activePreset', 'p1');
+    const before = await readAllAppData();
+
+    // activePreset を省略すると既存値が残り、明示的な null は null で上書きされる
+    await setKVs({
+      workspace: { v: 2 },
+      generation: { steps: 28 },
+    });
+    const afterOmitted = await readAllAppData();
+    expect(afterOmitted.meta.rev).toBe(before.meta.rev + 1);
+    expect(afterOmitted.kv.workspace).toEqual({ v: 2 });
+    expect(afterOmitted.kv.generation).toEqual({ steps: 28 });
+    expect(afterOmitted.kv.settings).toEqual({ weightSyntax: 'brace' });
+    expect(afterOmitted.kv.presets).toEqual([{ id: 'p1', name: 'One' }]);
+    expect(afterOmitted.kv.activePreset).toBe('p1');
+
+    await setKVs({
+      workspace: { v: 3 },
+      activePreset: null,
+      settings: undefined,
+    });
+    const afterNull = await readAllAppData();
+    expect(afterNull.meta.rev).toBe(afterOmitted.meta.rev + 1);
+    expect(afterNull.kv.workspace).toEqual({ v: 3 });
+    expect(afterNull.kv.activePreset).toBeNull();
+    expect(afterNull.kv.settings).toEqual({ weightSyntax: 'brace' });
+
+    // 空または全 undefined の呼び出しは rev を進めない
+    await setKVs({});
+    await setKVs({ settings: undefined });
+    expect((await readSyncMeta())).toEqual(afterNull.meta);
+  });
+
+  it('rolls back all KV keys and rev when the second put fails', async () => {
+    await setKV('workspace', { v: 1 });
+    await setKV('generation', { steps: 20 });
+    await setKV('activePreset', 'p1');
+    const before = await readAllAppData();
+
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown) => { unhandled.push(reason); };
+    process.on('unhandledRejection', onUnhandled);
+    try {
+      await expect(
+        setKVs({
+          workspace: { v: 2 },
+          generation: () => {},
+          activePreset: null,
+        }),
+      ).rejects.toThrow();
+      await new Promise((r) => setTimeout(r, 20));
+    } finally {
+      process.off('unhandledRejection', onUnhandled);
+    }
+
+    expect(unhandled).toEqual([]);
+    const after = await readAllAppData();
+    expect(after.meta).toEqual(before.meta);
+    expect(after.kv.workspace).toEqual({ v: 1 });
+    expect(after.kv.generation).toEqual({ steps: 20 });
+    expect(after.kv.activePreset).toBe('p1');
+  });
+
+  it('rejects setKVs with StaleWriteError without partial writes when another tab advances rev', async () => {
+    await setKV('workspace', { from: 'tab-a' });
+    await setKV('activePreset', 'p1');
+    await readAllAppData();
+
+    await simulateOtherTabWrite('workspace', { from: 'tab-b' });
+    const otherTabMeta = await readSyncMeta();
+
+    await expect(
+      setKVs({
+        workspace: { from: 'stale-a' },
+        activePreset: null,
+      }),
+    ).rejects.toMatchObject({ name: 'StaleWriteError', reason: 'updated' });
+
+    const stored = await readAllAppData();
+    expect(stored.meta).toEqual(otherTabMeta);
+    expect(stored.kv.workspace).toEqual({ from: 'tab-b' });
+    expect(stored.kv.activePreset).toBe('p1');
   });
 });

@@ -299,6 +299,37 @@ export async function setKV(key: KVKey, value: unknown): Promise<void> {
   );
 }
 
+/**
+ * 指定された KV キーだけを単一の kv + meta readwrite トランザクションで保存する。
+ * 省略されたキーと undefined のキーは変更せず、明示的な null（activePreset など）は保存する。
+ * 失敗時はトランザクション全体を abort し、rev は成功時のみ 1 回進む。
+ */
+export async function setKVs(updates: Partial<Record<KVKey, unknown>>): Promise<void> {
+  const entries: Array<[KVKey, unknown]> = [];
+  for (const key of KV_KEYS) {
+    if (Object.hasOwn(updates, key) && updates[key] !== undefined) {
+      entries.push([key, updates[key]]);
+    }
+  }
+  if (entries.length === 0) return;
+  return runGuardedWrite(
+    ['kv'],
+    {
+      fallback: async (db) => {
+        for (const [key, value] of entries) {
+          await db.put('kv', value, key);
+        }
+      },
+    },
+    async (tx) => {
+      const kvStore = tx.objectStore('kv');
+      for (const [key, value] of entries) {
+        await kvStore.put(value, key);
+      }
+    },
+  );
+}
+
 /** 辞書・全 KV・同期メタを 1 つの readonly トランザクションで一括取得し、タブの基準リビジョンを更新する。 */
 export async function readAllAppData(): Promise<AppDataSnapshot> {
   await writeQueue;
