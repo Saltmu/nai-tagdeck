@@ -2,9 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, ty
 import { confirmUnsavedChanges, type UnsavedChoice } from '../components/confirmUnsaved';
 import { useDialogs } from '../components/Dialogs';
 import type { PromptSource } from '../components/PromptImportDialog';
-import { diffGenerationSettings, type GenerationSettings, normalizeGeneration } from '../lib/generation';
+import { generationPatchFromImport, planPromptImportApply, type EditorSnapshot } from '../lib/editorCommands';
+import type { GenerationSettings } from '../lib/generation';
 import { generationSaveForOverwrite, isEmptyWorkspace, overwritePreset, samePreset, sameWorkTags, type Preset } from '../lib/presets';
-import { importedBaseForMode, type PromptImport } from '../lib/promptImportShared';
+import type { PromptImport } from '../lib/promptImportShared';
 import { defaultNegativeTags, type WorkspaceAction } from '../lib/workspace';
 import type { DictEntry, Settings, Workspace, WorkTag } from '../types';
 import type { UndoExtras } from './useTagUndo';
@@ -20,6 +21,7 @@ interface Options {
   generation: GenerationSettings;
   dictionaryEntries: DictEntry[];
   dispatch: (action: WorkspaceAction, extras?: UndoExtras) => void;
+  onApplyPromptImport?: (result: PromptImport, applyGeneration: boolean, current: EditorSnapshot) => void;
   openEditor: () => void;
   notify: (message: string) => void;
 }
@@ -33,14 +35,6 @@ export interface PromptImportApply {
   closePromptImport: () => void;
   onPngFileChange: (e: ChangeEvent<HTMLInputElement>) => void;
   applyPrompt: (result: PromptImport, applyGeneration: boolean) => Promise<boolean>;
-}
-
-/** 適用する生成設定のうち、今の値と違う項目だけを Undo 用に残す。 */
-function generationPatchFromImport(
-  current: GenerationSettings,
-  values: Partial<GenerationSettings>,
-): Partial<GenerationSettings> {
-  return diffGenerationSettings(current, values)?.after ?? {};
 }
 
 function negativeApplyState(
@@ -98,6 +92,7 @@ export function usePromptImportApply({
   generation,
   dictionaryEntries,
   dispatch,
+  onApplyPromptImport,
   openEditor,
   notify,
 }: Options): PromptImportApply {
@@ -108,11 +103,13 @@ export function usePromptImportApply({
   const workspaceRef = useRef(workspace);
   const presetsRef = useRef(presets);
   const settingsRef = useRef(settings);
+  const settingsReadyRef = useRef(settingsReady);
   const generationRef = useRef(generation);
   const entriesRef = useRef(dictionaryEntries);
   workspaceRef.current = workspace;
   presetsRef.current = presets;
   settingsRef.current = settings;
+  settingsReadyRef.current = settingsReady;
   generationRef.current = generation;
   entriesRef.current = dictionaryEntries;
 
@@ -200,28 +197,25 @@ export function usePromptImportApply({
         generation: currentGeneration,
         characterNegativePrompt: currentSettings.characterNegativePrompt,
       });
-      if (save && !settingsReady) {
+      if (save && !settingsReadyRef.current) {
         notify('生成設定を読み込めていないため、適用を中止しました');
         return false;
       }
       store.setPresets(overwritePreset(store.presets, active.id, currentWorkspace, save));
     }
-    const nextGeneration = applyGeneration
-      ? normalizeGeneration({ ...currentGeneration, ...result.generation.values })
-      : null;
-    const nextMode = nextGeneration?.mode ?? currentGeneration.mode;
-    const extras: UndoExtras = {};
-    if (nextCharacterNegative !== null) extras.characterNegativePrompt = nextCharacterNegative;
-    if (generationChanges) extras.generation = generationPatch;
-    dispatch({
-      type: 'replace',
-      workspace: {
-        base: importedBaseForMode(result, nextMode),
-        characters: result.characters,
-        negative: result.negative ?? currentWorkspace.negative,
-      },
-    }, extras);
-    store.setActiveId(null);
+    const snapshot: EditorSnapshot = {
+      workspace: currentWorkspace,
+      activeId: store.activeId,
+      generation: currentGeneration,
+      characterNegativePrompt: currentSettings.characterNegativePrompt,
+    };
+    if (onApplyPromptImport) {
+      onApplyPromptImport(result, applyGeneration, snapshot);
+    } else {
+      const plan = planPromptImportApply(snapshot, result, applyGeneration);
+      dispatch({ type: 'replace', workspace: plan.workspace }, plan.extras);
+      store.setActiveId(plan.activeId);
+    }
     openEditor();
     notify(choice === 'save' && active
       ? `プリセット「${active.name}」に変更を上書きし、画像のプロンプトを読み込みました`

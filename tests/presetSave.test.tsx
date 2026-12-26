@@ -466,3 +466,206 @@ it('does not load a generation preset before the workspace has been restored', a
   expect(state().dataset).toMatchObject({ mode: 'anime', negative: 'blurry' });
   expect(container.querySelector<HTMLInputElement>('.preset-search input')!.value).toBe('タグのみ');
 });
+
+it('undoes and redoes loading preset B from preset A while preserving tag flags, weights, order, and character center', async () => {
+  const wsA: Workspace = {
+    base: {
+      ...emptyWorkspace().base,
+      quality: [
+        { id: 'a1', tag: 'first', enabled: false, weight: 1.2 },
+        { id: 'a2', tag: 'second', enabled: true, weight: 0.8 },
+      ],
+    },
+    characters: [
+      {
+        id: 'ca',
+        name: 'Alice',
+        enabled: true,
+        center: { x: 0.25, y: 0.75 },
+        tags: { ...emptyWorkspace().base, outfit: [{ id: 'oa', tag: 'dress', enabled: true, weight: 1.1 }] },
+      },
+    ],
+    negative: [{ id: 'na', tag: 'bad_a', enabled: true, weight: 1 }],
+  };
+  const wsB: Workspace = {
+    base: {
+      ...emptyWorkspace().base,
+      quality: [{ id: 'b1', tag: 'beta', enabled: true, weight: 1.4 }],
+    },
+    characters: [
+      {
+        id: 'cb',
+        name: 'Bob',
+        enabled: false,
+        center: { x: 0.8, y: 0.2 },
+        tags: { ...emptyWorkspace().base, outfit: [{ id: 'ob', tag: 'coat', enabled: false, weight: 0.9 }] },
+      },
+    ],
+    negative: [{ id: 'nb', tag: 'bad_b', enabled: true, weight: 1 }],
+  };
+  const presetA = createPreset('プリセットA', wsA, {
+    generation: { ...DEFAULT_GENERATION, mode: 'anime', steps: 20 },
+    characterNegativePrompt: 'neg-a',
+  });
+  const presetB = createPreset('プリセットB', wsB, {
+    generation: { ...DEFAULT_GENERATION, mode: 'furry', steps: 32 },
+    characterNegativePrompt: 'neg-b',
+  });
+  let latestWorkspace: Workspace = wsA;
+  let latestActiveId: string | null = presetA.id;
+  function ProbeHarness() {
+    const [workspace, rawDispatch] = useReducer(workspaceReducer, wsA);
+    const [presets, setPresets] = useState([presetA, presetB]);
+    const [activeId, setActiveId] = useState<string | null>(presetA.id);
+    const [generation, setGeneration] = useState<GenerationSettings>({ ...DEFAULT_GENERATION, mode: 'anime', steps: 20, seed: 7 });
+    const [characterNegativePrompt, setCharacterNegativePrompt] = useState('neg-a');
+    const [toast, setToast] = useState('');
+    const generationRef = useRef(generation);
+    const negativeRef = useRef(characterNegativePrompt);
+    generationRef.current = generation;
+    negativeRef.current = characterNegativePrompt;
+    latestWorkspace = workspace;
+    latestActiveId = activeId;
+    const extrasSync = useMemo(() => ({
+      capture: () => ({
+        characterNegativePrompt: negativeRef.current,
+        generation: { ...generationRef.current },
+      }),
+      restore: (extras: UndoExtras) => {
+        if (extras.characterNegativePrompt !== undefined) setCharacterNegativePrompt(extras.characterNegativePrompt);
+        if (extras.generation) setGeneration((current) => ({ ...current, ...extras.generation }));
+      },
+    }), []);
+    const history = useTagUndo(workspace, rawDispatch, { activeId, setActiveId }, extrasSync);
+    const store: PresetStore = {
+      presets, setPresets, activeId, setActiveId,
+      persistence: [{ status: 'idle', loaded: true, error: null }, { status: 'idle', loaded: true, error: null }],
+    };
+    return (
+      <DialogProvider>
+        <PresetBar
+          store={store}
+          workspace={workspace}
+          dispatch={history.dispatch}
+          notify={setToast}
+          generation={generation}
+          characterNegativePrompt={characterNegativePrompt}
+        />
+        <button type="button" onClick={() => setGeneration((c) => ({ ...c, seed: 999 }))}>シード手変更</button>
+        <button type="button" onClick={() => history.undo()}>戻す</button>
+        <button type="button" onClick={() => history.redo()}>やり直す</button>
+        <output className="toast">{toast}</output>
+        <output className="state" data-mode={generation.mode} data-steps={String(generation.steps)} data-seed={String(generation.seed)} data-negative={characterNegativePrompt} />
+      </DialogProvider>
+    );
+  }
+  await act(async () => root.render(<ProbeHarness />));
+
+  const search = container.querySelector<HTMLInputElement>('.preset-search input')!;
+  await act(async () => { search.focus(); });
+  await click(optionNamed('プリセットB'));
+
+  expect(latestActiveId).toBe(presetB.id);
+  expect(state().dataset).toMatchObject({ mode: 'furry', steps: '32', seed: '7', negative: 'neg-b' });
+  expect(latestWorkspace.characters[0]?.center).toEqual({ x: 0.8, y: 0.2 });
+
+  // 適用後に無関係な設定（seed）を手変更しても Undo で巻き戻さない
+  await click(button('シード手変更'));
+  await click(button('戻す'));
+  expect(latestActiveId).toBe(presetA.id);
+  expect(state().dataset).toMatchObject({ mode: 'anime', steps: '20', seed: '999', negative: 'neg-a' });
+  expect(latestWorkspace.base.quality.map((t) => ({ tag: t.tag, enabled: t.enabled, weight: t.weight }))).toEqual([
+    { tag: 'first', enabled: false, weight: 1.2 },
+    { tag: 'second', enabled: true, weight: 0.8 },
+  ]);
+  expect(latestWorkspace.characters[0]?.center).toEqual({ x: 0.25, y: 0.75 });
+  expect(latestWorkspace.negative.map((t) => t.tag)).toEqual(['bad_a']);
+
+  await click(button('やり直す'));
+  expect(latestActiveId).toBe(presetB.id);
+  expect(state().dataset).toMatchObject({ mode: 'furry', steps: '32', seed: '999', negative: 'neg-b' });
+  expect(latestWorkspace.characters[0]).toMatchObject({ name: 'Bob', enabled: false, center: { x: 0.8, y: 0.2 } });
+});
+
+it('saves pre-load edits before loading, aborts on cancel or stale state, and keeps saved preset after undo', async () => {
+  const wsA = workspaceReducer(emptyWorkspace(), { type: 'add', target: 'base', category: 'quality', tag: 'alpha' });
+  const wsB = workspaceReducer(emptyWorkspace(), { type: 'add', target: 'base', category: 'quality', tag: 'beta' });
+  const presetA = createPreset('A', wsA);
+  const presetB = createPreset('B', wsB);
+  let latestPresets: Preset[] = [presetA, presetB];
+  let latestWorkspace: Workspace = wsA;
+  function ProbeHarness() {
+    const [workspace, rawDispatch] = useReducer(workspaceReducer, wsA);
+    const [presets, setPresets] = useState([presetA, presetB]);
+    const [activeId, setActiveId] = useState<string | null>(presetA.id);
+    const [generation, setGeneration] = useState<GenerationSettings>({ ...DEFAULT_GENERATION, mode: 'anime', seed: 7 });
+    const [characterNegativePrompt, setCharacterNegativePrompt] = useState('lowres');
+    const [toast, setToast] = useState('');
+    const generationRef = useRef(generation);
+    const negativeRef = useRef(characterNegativePrompt);
+    generationRef.current = generation;
+    negativeRef.current = characterNegativePrompt;
+    latestPresets = presets;
+    latestWorkspace = workspace;
+    const extrasSync = useMemo(() => ({
+      capture: () => ({ characterNegativePrompt: negativeRef.current, generation: { ...generationRef.current } }),
+      restore: (extras: UndoExtras) => {
+        if (extras.characterNegativePrompt !== undefined) setCharacterNegativePrompt(extras.characterNegativePrompt);
+        if (extras.generation) setGeneration((c) => ({ ...c, ...extras.generation }));
+      },
+    }), []);
+    const history = useTagUndo(workspace, rawDispatch, { activeId, setActiveId }, extrasSync);
+    const store: PresetStore = {
+      presets, setPresets, activeId, setActiveId,
+      persistence: [{ status: 'idle', loaded: true, error: null }, { status: 'idle', loaded: true, error: null }],
+    };
+    return (
+      <DialogProvider>
+        <PresetBar
+          store={store}
+          workspace={workspace}
+          dispatch={history.dispatch}
+          notify={setToast}
+          generation={generation}
+          characterNegativePrompt={characterNegativePrompt}
+        />
+        <button type="button" onClick={() => history.dispatch({ type: 'add', target: 'base', category: 'quality', tag: 'edited' })}>編集</button>
+        <button type="button" onClick={() => history.dispatch({ type: 'add', target: 'base', category: 'quality', tag: 'edited2' })}>編集2</button>
+        <button type="button" onClick={() => history.undo()}>戻す</button>
+        <output className="toast">{toast}</output>
+        <output className="history" data-undo={String(history.canUndo)} data-redo={String(history.canRedo)} />
+      </DialogProvider>
+    );
+  }
+  await act(async () => root.render(<ProbeHarness />));
+
+  // 編集してからキャンセル → 状態も履歴も増えない
+  await click(button('編集'));
+  const search = container.querySelector<HTMLInputElement>('.preset-search input')!;
+  await act(async () => { search.focus(); });
+  await click(optionNamed('B'));
+  await click(button('キャンセル'));
+  expect(latestWorkspace.base.quality.map((t) => t.tag)).toEqual(['alpha', 'edited']);
+  expect(container.querySelector<HTMLInputElement>('.preset-search input')!.value).toBe('A');
+
+  // 確認中に状態が更新されたら読み込みを中止して通知する
+  await act(async () => { container.querySelector<HTMLInputElement>('.preset-search input')!.focus(); });
+  await click(optionNamed('B'));
+  await click(button('編集2'));
+  await click(button('反映せずに読み込む'));
+  expect(container.querySelector('.toast')?.textContent).toContain('読み込みを中止しました');
+  expect(container.querySelector<HTMLInputElement>('.preset-search input')!.value).toBe('A');
+
+  // 上書き保存してから読み込み、読み込みを Undo しても保存済みプリセット A は巻き戻らない
+  await act(async () => { container.querySelector<HTMLInputElement>('.preset-search input')!.focus(); });
+  await click(optionNamed('B'));
+  await click(button('変更を反映してから読み込む'));
+  expect(latestWorkspace.base.quality.map((t) => t.tag)).toEqual(['beta']);
+  expect(latestPresets.find((p) => p.id === presetA.id)?.workspace.base.quality.map((t) => t.tag)).toEqual(['alpha', 'edited', 'edited2']);
+
+  await click(button('戻す'));
+  expect(latestWorkspace.base.quality.map((t) => t.tag)).toEqual(['alpha', 'edited', 'edited2']);
+  expect(container.querySelector<HTMLInputElement>('.preset-search input')!.value).toBe('A');
+  expect(latestPresets.find((p) => p.id === presetA.id)?.workspace.base.quality.map((t) => t.tag)).toEqual(['alpha', 'edited', 'edited2']);
+});
+

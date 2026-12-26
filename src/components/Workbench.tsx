@@ -52,6 +52,7 @@ export function Workbench({
         <Editor
           workspace={editor.workspace}
           dispatch={editor.dispatch}
+          onApplyPresetLoad={editor.onApplyPresetLoad}
           loaded={editor.loaded}
           dictionary={editor.dictionary}
           syntax={editor.syntax}

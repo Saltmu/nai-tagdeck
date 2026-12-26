@@ -4,6 +4,7 @@ import type { PresetStore } from '../hooks/usePresets';
 import type { UndoExtras } from '../hooks/useTagUndo';
 import { isImeComposing } from '../lib/browser';
 import { modeLabel, type GenerationSettings } from '../lib/generation';
+import { planPresetLoad, type EditorSnapshot } from '../lib/editorCommands';
 import {
   createPreset,
   filterPresets,
@@ -12,8 +13,6 @@ import {
   overwritePreset,
   presetGenerationOf,
   presetGenerationSummary,
-  presetLoadExtras,
-  presetToWorkspace,
   renamePreset,
   samePreset,
   sortPresets,
@@ -31,6 +30,7 @@ interface Props {
   store: PresetStore;
   workspace: Workspace;
   dispatch: (action: WorkspaceAction, extras?: UndoExtras) => void;
+  onApplyPresetLoad?: (preset: Preset, current: EditorSnapshot) => void;
   notify: (message: string) => void;
   generation: GenerationSettings;
   characterNegativePrompt: string;
@@ -45,6 +45,7 @@ export function PresetBar({
   store,
   workspace,
   dispatch,
+  onApplyPresetLoad,
   notify,
   generation,
   characterNegativePrompt,
@@ -55,10 +56,16 @@ export function PresetBar({
   const id = useId();
   const dialogs = useDialogs();
   const { presets, setPresets, activeId, setActiveId } = store;
+  const workspaceRef = useRef(workspace);
+  const presetsRef = useRef(presets);
+  const activeIdRef = useRef(activeId);
   const generationRef = useRef(generation);
   const characterNegativeRef = useRef(characterNegativePrompt);
   const settingsReadyRef = useRef(settingsReady);
   const workspaceReadyRef = useRef(workspaceReady);
+  workspaceRef.current = workspace;
+  presetsRef.current = presets;
+  activeIdRef.current = activeId;
   generationRef.current = generation;
   characterNegativeRef.current = characterNegativePrompt;
   settingsReadyRef.current = settingsReady;
@@ -84,9 +91,35 @@ export function PresetBar({
     return choice !== null;
   };
 
+  const overwriteFromSnapshot = (
+    target: Preset,
+    snapshotPresets: Preset[],
+    snapshotWorkspace: Workspace,
+    snapshotGeneration: GenerationSettings,
+    snapshotCharacterNegative: string,
+  ) => {
+    const save = generationSaveForOverwrite(target, {
+      generation: snapshotGeneration,
+      characterNegativePrompt: snapshotCharacterNegative,
+    });
+    if (save && !settingsReadyRef.current) {
+      notify('生成設定を読み込めていないため、上書きできません');
+      return false;
+    }
+    setPresets(overwritePreset(snapshotPresets, target.id, snapshotWorkspace, save));
+    notify(`プリセット「${target.name}」に変更を上書きしました`);
+    return true;
+  };
+
   const load = async (presetId: string) => {
-    const preset = presets.find((p) => p.id === presetId);
-    if (!preset || preset.id === active?.id) return;
+    const beforePresets = presetsRef.current;
+    const beforeActiveId = activeIdRef.current;
+    const beforeWorkspace = workspaceRef.current;
+    const beforeGeneration = generationRef.current;
+    const beforeCharacterNegative = characterNegativeRef.current;
+    const preset = beforePresets.find((p) => p.id === presetId);
+    const currentActive = beforePresets.find((p) => p.id === beforeActiveId) ?? null;
+    if (!preset || preset.id === currentActive?.id) return;
     const affectsSettings = preset.generation !== undefined || preset.characterNegativePrompt !== undefined;
     if (affectsSettings && !settingsReadyRef.current) {
       notify('生成設定を読み込めていないため、このプリセットは読み込めません');
@@ -96,15 +129,65 @@ export function PresetBar({
       notify('作業状態を読み込めていないため、このプリセットは読み込めません');
       return;
     }
-    if (!(await confirmDiscard(`「${preset.name}」を読み込みますか？`, '読み込む'))) return;
-    dispatch(
-      { type: 'replace', workspace: presetToWorkspace(preset.workspace, workspace) },
-      presetLoadExtras(preset, {
-        generation: generationRef.current,
-        characterNegativePrompt: characterNegativeRef.current,
-      }),
-    );
-    setActiveId(preset.id);
+    const isDirty = currentActive
+      ? !samePreset(currentActive, {
+          workspace: beforeWorkspace,
+          generation: beforeGeneration,
+          characterNegativePrompt: beforeCharacterNegative,
+        })
+      : !isEmptyWorkspace(beforeWorkspace);
+    const choice = await confirmUnsavedChanges(dialogs, {
+      dirty: isDirty,
+      activeName: currentActive?.name ?? null,
+      action: `「${preset.name}」を読み込みますか？`,
+      okLabel: '読み込む',
+    });
+    if (choice === null) return;
+    // 確認中にバックアップ復元・他タブ同期・別操作で前提が変わっていたら、古い前提のまま適用しない。
+    if (
+      beforeWorkspace !== workspaceRef.current
+      || beforePresets !== presetsRef.current
+      || beforeActiveId !== activeIdRef.current
+      || beforeGeneration !== generationRef.current
+      || beforeCharacterNegative !== characterNegativeRef.current
+    ) {
+      notify('確認中に内容が更新されたため、読み込みを中止しました。もう一度選択してください');
+      return;
+    }
+    if (affectsSettings && !settingsReadyRef.current) {
+      notify('生成設定を読み込めていないため、このプリセットは読み込めません');
+      return;
+    }
+    if (affectsSettings && !workspaceReadyRef.current) {
+      notify('作業状態を読み込めていないため、このプリセットは読み込めません');
+      return;
+    }
+    if (choice === 'save' && currentActive) {
+      if (
+        !overwriteFromSnapshot(
+          currentActive,
+          beforePresets,
+          beforeWorkspace,
+          beforeGeneration,
+          beforeCharacterNegative,
+        )
+      ) {
+        return;
+      }
+    }
+    const snapshot: EditorSnapshot = {
+      workspace: beforeWorkspace,
+      activeId: beforeActiveId,
+      generation: beforeGeneration,
+      characterNegativePrompt: beforeCharacterNegative,
+    };
+    if (onApplyPresetLoad) {
+      onApplyPresetLoad(preset, snapshot);
+    } else {
+      const plan = planPresetLoad(snapshot, preset);
+      dispatch({ type: 'replace', workspace: plan.workspace }, plan.extras);
+      setActiveId(plan.activeId);
+    }
     notify(
       preset.generation !== undefined
         ? `「${preset.name}」を読み込みました（生成設定も反映）`

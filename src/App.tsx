@@ -8,6 +8,7 @@ import { SeedLock } from './components/SeedLock';
 import { ChunkErrorBoundary } from './components/ChunkErrorBoundary';
 import { TutorialOverlayError, TutorialOverlayLoading } from './components/TutorialOverlayFallback';
 import { useDictionary } from './hooks/useDictionary';
+import { useEditorCommands } from './hooks/useEditorCommands';
 import { useHeaderHeight } from './hooks/useHeaderHeight';
 import { useWindowScrollMemory } from './hooks/useWindowScrollMemory';
 import { useDerivedPrompts, useWorkbenchSession } from './hooks/useWorkbenchSession';
@@ -194,6 +195,10 @@ export default function App({ onResetAll }: { onResetAll: () => void }) {
   }, extrasSync, tabSync.busy || tutorialOverlay.active);
   discardHistoryRef.current = tagUndo.discardHistory;
   const dispatch = tagUndo.dispatch;
+  const editorCommands = useEditorCommands({
+    dispatch,
+    setActiveId: presets.setActiveId,
+  });
   // 辞書・プリセット・設定と同時に置き換える経路。履歴は描画を待たずに捨てる。
   // 描画前の Ctrl+Z が、読み込み前の作業状態だけを戻すのを防ぐ。
   const replaceWithoutHistory = useCallback((action: WorkspaceAction) => {
@@ -398,6 +403,7 @@ export default function App({ onResetAll }: { onResetAll: () => void }) {
     generation,
     dictionaryEntries: dictionary.entries,
     dispatch,
+    onApplyPromptImport: editorCommands.applyPromptImport,
     openEditor,
     notify: show,
   });
@@ -466,6 +472,7 @@ export default function App({ onResetAll }: { onResetAll: () => void }) {
     () => ({
       workspace,
       dispatch,
+      onApplyPresetLoad: editorCommands.applyPresetLoad,
       loaded,
       dictionary,
       presets,
@@ -503,6 +510,7 @@ export default function App({ onResetAll }: { onResetAll: () => void }) {
     [
       workspace,
       dispatch,
+      editorCommands.applyPresetLoad,
       loaded,
       dictionary,
       presets,

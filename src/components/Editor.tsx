@@ -35,6 +35,8 @@ import type { PromptSource } from './PromptImportDialog';
 import { useDialogs } from './Dialogs';
 import type { PresetStore } from '../hooks/usePresets';
 import type { UndoExtras } from '../hooks/useTagUndo';
+import type { Preset } from '../lib/presets';
+import type { EditorSnapshot } from '../lib/editorCommands';
 import { useCharacterTabFocus } from '../hooks/useCharacterTabFocus';
 import { useEditorSelection } from '../hooks/useEditorSelection';
 import { usePngDrop } from '../hooks/usePngDrop';
@@ -49,6 +51,7 @@ const QUALITY_PICKS = ['masterpiece', 'best quality', 'amazing quality', 'very a
 interface Props {
   workspace: Workspace;
   dispatch: (action: WorkspaceAction, extras?: UndoExtras) => void;
+  onApplyPresetLoad?: (preset: Preset, current: EditorSnapshot) => void;
   loaded: boolean;
   dictionary: Dictionary;
   syntax: WeightSyntax;
@@ -75,6 +78,7 @@ interface Props {
 export function Editor({
   workspace,
   dispatch,
+  onApplyPresetLoad,
   loaded,
   dictionary,
   syntax,
@@ -262,6 +266,7 @@ export function Editor({
         store={presets}
         workspace={workspace}
         dispatch={dispatch}
+        onApplyPresetLoad={onApplyPresetLoad}
         notify={notify}
         generation={generation}
         characterNegativePrompt={characterNegative}
