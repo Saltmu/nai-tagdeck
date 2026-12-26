@@ -1,7 +1,7 @@
-import { type MouseEvent, useRef } from 'react';
+import { type MouseEvent, useRef, useState } from 'react';
 import { MAX_GENERATE_RATIO, MIN_GENERATE_RATIO, useWorkbenchSplit } from '../hooks/useWorkbenchSplit';
 import type { WorkbenchSession } from '../hooks/useWorkbenchSession';
-import { Editor } from './Editor';
+import { createEditorSessionState, Editor } from './Editor';
 import { Gallery } from './Gallery';
 import { GenerateBar } from './GenerateBar';
 import { GenerateDock, type DockTabSignal } from './GenerateDock';
@@ -32,7 +32,9 @@ export function Workbench({
 }: Props) {
   const workbenchRef = useRef<HTMLDivElement>(null);
   const split = useWorkbenchSplit(workbenchRef);
+  const [liveEditorState] = useState(createEditorSessionState);
   const { editor, images, prompts, generation, dock, splitterDisabled } = session;
+  const isLive = session.mode === 'live';
 
   // 広い画面では、画像エリアをクリックしたらドックを閉じる（バーは初期表示と同じ形で残る）
   const hideDockOnImageClick = (e: MouseEvent<HTMLDivElement>) => {
@@ -50,6 +52,7 @@ export function Workbench({
     >
       <div className="pane pane-editor">
         <Editor
+          key={session.mode}
           workspace={editor.workspace}
           dispatch={editor.dispatch}
           onApplyPresetLoad={editor.onApplyPresetLoad}
@@ -68,6 +71,8 @@ export function Workbench({
           workspaceReady={editor.workspaceReady}
           canvasSize={editor.canvasSize}
           shown={tab === 'editor'}
+          persistSelection={isLive}
+          sessionState={isLive ? liveEditorState : undefined}
         />
       </div>
       <div

@@ -1,5 +1,5 @@
 import { useRef, useState, type Dispatch, type RefObject } from 'react';
-import type { Character, DictEntry, WeightSyntax } from '../types';
+import type { Character, DictEntry, WeightSyntax, WorkspaceCategoryKey } from '../types';
 import type { TagFilter } from '../lib/tagSearch';
 import { displayedCharacterName, type WorkspaceAction } from '../lib/workspace';
 import {
@@ -46,6 +46,8 @@ interface Props {
   characterTargets?: readonly { id: string; label: string }[];
   /** Editor から共有されるエイリアス索引。 */
   aliasMap?: ReadonlyMap<string, readonly string[]>;
+  /** 親（Editor）側で保持するカテゴリ別の入力ドラフト参照取得関数。 */
+  getDraftRef?: (category: WorkspaceCategoryKey) => RefObject<TagInputDraft>;
   /** 親（Editor）側でタブ切替をまたいで保持する未分類入力ドラフト参照。 */
   unclassifiedDraftRef?: RefObject<TagInputDraft>;
   /** 親（Editor）側で管理する未分類ドラフト有無。 */
@@ -73,6 +75,7 @@ export function CharacterCard({
   peerCenters = [],
   characterTargets,
   aliasMap,
+  getDraftRef,
   unclassifiedDraftRef: externalUnclassifiedDraftRef,
   unclassifiedHasDraft: externalUnclassifiedHasDraft,
   onUnclassifiedDraftPresenceChange,
@@ -283,7 +286,7 @@ export function CharacterCard({
             filter={filter}
             characters={characterTargets}
             aliasMap={aliasMap}
-            draftRef={group.id === 'unclassified' ? unclassifiedDraftRef : undefined}
+            draftRef={group.id === 'unclassified' ? unclassifiedDraftRef : getDraftRef?.(group.id)}
             onDraftPresenceChange={group.id === 'unclassified' ? handleUnclassifiedDraftPresenceChange : undefined}
           />
         ))}

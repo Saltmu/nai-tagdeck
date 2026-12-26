@@ -1,4 +1,4 @@
-import { useId, useMemo, useState, type Dispatch } from 'react';
+import { useId, useMemo, useState, type Dispatch, type RefObject } from 'react';
 import type { WeightSyntax, WorkTag } from '../types';
 import type { Dictionary } from '../hooks/useDictionary';
 import { NEGATIVE, defaultNegativeTags, type WorkspaceAction } from '../lib/workspace';
@@ -6,6 +6,7 @@ import { DEFAULT_CHARACTER_NEGATIVE } from '../lib/novelai';
 import { normalize } from '../lib/tagText';
 import type { TagFilter } from '../lib/tagSearch';
 import { CategorySection } from './CategorySection';
+import type { TagInputDraft } from './TagInput';
 import type { RegisterTagDraft } from '../hooks/useTagRegistration';
 
 interface NegativePaneProps {
@@ -21,6 +22,7 @@ interface NegativePaneProps {
   onCharacterNegativeChange: (value: string) => void;
   filter: TagFilter;
   aliasMap: ReadonlyMap<string, readonly string[]>;
+  draftRef?: RefObject<TagInputDraft>;
 }
 
 /** ネガティブはカテゴリに分けず、1つの並びで編集する。 */
@@ -37,6 +39,7 @@ export function NegativePane({
   onCharacterNegativeChange,
   filter,
   aliasMap,
+  draftRef,
 }: NegativePaneProps) {
   const id = useId();
   const [characterOpen, setCharacterOpen] = useState(false);
@@ -68,6 +71,7 @@ export function NegativePane({
         onSaveDictionary={onSaveDictionary}
         filter={filter}
         aliasMap={aliasMap}
+        draftRef={draftRef}
       />
       <div className="negative-actions">
         <div className="negative-actions-row">

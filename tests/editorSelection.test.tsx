@@ -2,17 +2,17 @@
 import { act, StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { useEditorSelection } from '../src/hooks/useEditorSelection';
+import { useEditorSelection, type EditorSelectionOptions, type EditorSelectionState } from '../src/hooks/useEditorSelection';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 let root: Root;
 let selection: ReturnType<typeof useEditorSelection>;
-function Harness({ ids, loaded }: { ids: string[]; loaded: boolean }) {
-  selection = useEditorSelection(ids, loaded);
+function Harness({ ids, loaded, options }: { ids: string[]; loaded: boolean; options?: EditorSelectionOptions }) {
+  selection = useEditorSelection(ids, loaded, options);
   return null;
 }
-const render = async (ids: string[], loaded = true) => {
-  await act(async () => root.render(<StrictMode><Harness ids={ids} loaded={loaded} /></StrictMode>));
+const render = async (ids: string[], loaded = true, options?: EditorSelectionOptions) => {
+  await act(async () => root.render(<StrictMode><Harness ids={ids} loaded={loaded} options={options} /></StrictMode>));
 };
 beforeEach(() => { localStorage.clear(); root = createRoot(document.createElement('div')); });
 afterEach(async () => { await act(async () => root.unmount()); });
@@ -67,4 +67,33 @@ it('keeps the negative tab selected when characters change', async () => {
   await act(async () => selection.select('negative'));
   await render([]);
   expect(selection.selected).toBe('negative');
+});
+it('does not read or write localStorage when persist is false', async () => {
+  localStorage.setItem('nai-tagdeck:editor-tab', 'saved-live-char');
+  await render([], true, { persist: false });
+  expect(selection.selected).toBe('base');
+  await render(['tut-1'], true, { persist: false });
+  expect(selection.selected).toBe('tut-1');
+  await act(async () => selection.select('negative'));
+  expect(selection.selected).toBe('negative');
+  await render([], true, { persist: false });
+  expect(selection.selected).toBe('negative');
+  expect(localStorage.getItem('nai-tagdeck:editor-tab')).toBe('saved-live-char');
+});
+it('restores selection and previousIds from sessionState across remounts', async () => {
+  const sessionState: EditorSelectionState = { previousIds: null };
+  await render(['a', 'b'], true, { persist: true, sessionState });
+  await act(async () => selection.select('b'));
+  await act(async () => root.unmount());
+
+  // Remount with the same sessionState (e.g., returning from tutorial)
+  localStorage.removeItem('nai-tagdeck:editor-tab');
+  root = createRoot(document.createElement('div'));
+  await render(['a', 'b'], true, { persist: true, sessionState });
+  expect(selection.selected).toBe('b');
+  expect(localStorage.getItem('nai-tagdeck:editor-tab')).toBeNull();
+  // Deletion correction still works after remount
+  await render(['a'], true, { persist: true, sessionState });
+  expect(selection.selected).toBe('a');
+  expect(localStorage.getItem('nai-tagdeck:editor-tab')).toBe('a');
 });

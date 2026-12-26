@@ -12,6 +12,8 @@ interface FilterControlsParams {
   onOnlyEnabledChange: (onlyEnabled: boolean) => void;
   onExpandAll: () => void;
   onCollapseAll: () => void;
+  initialSearchOpen?: boolean;
+  onSearchOpenChange?: (open: boolean) => void;
 }
 
 /**
@@ -25,14 +27,25 @@ export function useTagFilterControls({
   onOnlyEnabledChange,
   onExpandAll,
   onCollapseAll,
+  initialSearchOpen = false,
+  onSearchOpenChange,
 }: FilterControlsParams) {
-  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(initialSearchOpen);
+  const focusOnOpenRef = useRef(false);
   const searchId = useId();
   const searchButton = useRef<HTMLButtonElement>(null);
   const searchButtonLabel = searchOpen ? 'タグ検索を閉じる' : 'タグ検索を開く';
 
+  function openSearch() {
+    focusOnOpenRef.current = true;
+    setSearchOpen(true);
+    onSearchOpenChange?.(true);
+  }
+
   function closeSearch() {
+    focusOnOpenRef.current = false;
     setSearchOpen(false);
+    onSearchOpenChange?.(false);
     onQueryChange('');
     searchButton.current?.focus();
   }
@@ -50,7 +63,7 @@ export function useTagFilterControls({
         title={searchButtonLabel}
         aria-expanded={searchOpen}
         aria-controls={searchOpen ? searchId : undefined}
-        onClick={searchOpen ? closeSearch : () => setSearchOpen(true)}
+        onClick={searchOpen ? closeSearch : openSearch}
       >
         {searchOpen ? <CloseIcon /> : <SearchIcon />}
       </button>
@@ -75,7 +88,7 @@ export function useTagFilterControls({
         placeholder="追加済みタグを検索"
         aria-label="タグを検索"
         value={filter.query}
-        autoFocus
+        autoFocus={focusOnOpenRef.current}
         autoComplete="off"
         autoCapitalize="off"
         spellCheck={false}

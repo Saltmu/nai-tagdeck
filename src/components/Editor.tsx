@@ -38,7 +38,7 @@ import type { UndoExtras } from '../hooks/useTagUndo';
 import type { Preset } from '../lib/presets';
 import type { EditorSnapshot } from '../lib/editorCommands';
 import { useCharacterTabFocus } from '../hooks/useCharacterTabFocus';
-import { useEditorSelection } from '../hooks/useEditorSelection';
+import { useEditorSelection, type EditorSelectionState } from '../hooks/useEditorSelection';
 import { usePngDrop } from '../hooks/usePngDrop';
 import { useScrollMemory } from '../hooks/useScrollMemory';
 import { useStickyEditorTabs } from '../hooks/useStickyEditorTabs';
@@ -47,6 +47,42 @@ import { useUnclassifiedSuggestions } from '../hooks/useUnclassifiedSuggestions'
 
 /** ベースの品質でよく使うタグ（公式の Quality Tags と定番）。ボタンで付け外しする。 */
 const QUALITY_PICKS = ['masterpiece', 'best quality', 'amazing quality', 'very aesthetic', 'absurdres', 'no text'] as const;
+
+export interface EditorSessionState {
+  selection: EditorSelectionState;
+  tagQuery: string;
+  onlyEnabledTags: boolean;
+  searchOpen: boolean;
+  inputDrafts: Map<string, { current: TagInputDraft }>;
+}
+
+export function createEditorSessionState(): EditorSessionState {
+  return {
+    selection: { previousIds: null },
+    tagQuery: '',
+    onlyEnabledTags: false,
+    searchOpen: false,
+    inputDrafts: new Map(),
+  };
+}
+
+function hasNonEmptyDraft(draft: TagInputDraft | undefined): boolean {
+  return Boolean(draft && (draft.text.length > 0 || draft.picked !== null));
+}
+
+function collectCharUnclassifiedDraftIds(drafts: Map<string, { current: TagInputDraft }>): Set<string> {
+  const result = new Set<string>();
+  const prefix = '';
+  const suffix = ':unclassified';
+  const baseKey = `${BASE}${suffix}`;
+  for (const [key, ref] of drafts) {
+    if (key === baseKey || !key.endsWith(suffix)) continue;
+    if (hasNonEmptyDraft(ref.current)) {
+      result.add(key.slice(prefix.length, -suffix.length));
+    }
+  }
+  return result;
+}
 
 interface Props {
   workspace: Workspace;
@@ -73,6 +109,10 @@ interface Props {
   canvasSize?: { width: number; height: number };
   /** 編集画面を開いている（false の間は他の画面を表示している）。 */
   shown: boolean;
+  /** 選択タブを localStorage に読み書きする（練習中は false）。 */
+  persistSelection?: boolean;
+  /** セッション間で保持する一時状態（下書き・選択タブ・検索フィルタ）。 */
+  sessionState?: EditorSessionState;
 }
 
 export function Editor({
@@ -94,6 +134,8 @@ export function Editor({
   workspaceReady = true,
   canvasSize,
   shown,
+  persistSelection = true,
+  sessionState,
 }: Props) {
   const vectorIndex = useMemo(() => createTagVectorIndex(dictionary.entries), [dictionary.entries]);
   const knownTags = vectorIndex.byTag;
@@ -140,14 +182,29 @@ export function Editor({
 
   const enabledCount = characters.filter((c) => c.enabled).length;
 
-  const [tagQuery, setTagQuery] = useState('');
-  const [onlyEnabledTags, setOnlyEnabledTags] = useState(false);
+  const [tagQuery, setTagQueryState] = useState(() => sessionState?.tagQuery ?? '');
+  const [onlyEnabledTags, setOnlyEnabledTagsState] = useState(() => sessionState?.onlyEnabledTags ?? false);
+  const setTagQuery = useCallback((query: string) => {
+    if (sessionState) sessionState.tagQuery = query;
+    setTagQueryState(query);
+  }, [sessionState]);
+  const setOnlyEnabledTags = useCallback((onlyEnabled: boolean) => {
+    if (sessionState) sessionState.onlyEnabledTags = onlyEnabled;
+    setOnlyEnabledTagsState(onlyEnabled);
+  }, [sessionState]);
+  const handleSearchOpenChange = useCallback((open: boolean) => {
+    if (sessionState) sessionState.searchOpen = open;
+  }, [sessionState]);
   const tagFilter = useMemo<TagFilter>(
     () => ({ query: tagQuery, onlyEnabled: onlyEnabledTags }),
     [tagQuery, onlyEnabledTags],
   );
 
-  const { selected, select } = useEditorSelection(characters.map((c) => c.id), loaded);
+  const selectionOptions = useMemo(
+    () => ({ persist: persistSelection, sessionState: sessionState?.selection }),
+    [persistSelection, sessionState],
+  );
+  const { selected, select } = useEditorSelection(characters.map((c) => c.id), loaded, selectionOptions);
   const negativeSelected = selected === NEGATIVE;
   const activeIndex = characters.findIndex((c) => c.id === selected);
   const active = activeIndex >= 0 ? characters[activeIndex] : undefined;
@@ -178,21 +235,38 @@ export function Editor({
   );
   const paneTarget = negativeSelected ? NEGATIVE : active?.id ?? BASE;
   const promptCategories = active ? CHARACTER_CATEGORY_KEYS : PROMPT_CATEGORY_KEYS;
-  const baseUnclassifiedDraftRef = useRef<TagInputDraft>({ text: '', picked: null });
-  const [baseUnclassifiedHasDraft, setBaseUnclassifiedHasDraft] = useState(false);
-  const charUnclassifiedDraftsRef = useRef(new Map<string, { current: TagInputDraft }>());
-  const [charUnclassifiedDraftIds, setCharUnclassifiedDraftIds] = useState<ReadonlySet<string>>(() => new Set());
+  const [inputDrafts] = useState<Map<string, { current: TagInputDraft }>>(
+    () => sessionState?.inputDrafts ?? new Map(),
+  );
+  const getDraftRef = useCallback(
+    (target: string, category: WorkspaceCategoryKey) => {
+      const key = `${target}:${category}`;
+      let ref = inputDrafts.get(key);
+      if (!ref) {
+        ref = { current: { text: '', picked: null } };
+        inputDrafts.set(key, ref);
+      }
+      return ref;
+    },
+    [inputDrafts],
+  );
+  const baseUnclassifiedDraftRef = useMemo(() => getDraftRef(BASE, 'unclassified'), [getDraftRef]);
+  const [baseUnclassifiedHasDraft, setBaseUnclassifiedHasDraft] = useState(() =>
+    hasNonEmptyDraft(inputDrafts.get(`${BASE}:unclassified`)?.current),
+  );
+  const [charUnclassifiedDraftIds, setCharUnclassifiedDraftIds] = useState<ReadonlySet<string>>(() =>
+    collectCharUnclassifiedDraftIds(inputDrafts),
+  );
   const showBaseUnclassified = workspace.base.unclassified.length > 0 || baseUnclassifiedHasDraft;
   const activeCharHasUnclassifiedDraft = activeId !== undefined && charUnclassifiedDraftIds.has(activeId);
-  const activeCharUnclassifiedDraftRef = useMemo(() => {
-    if (!activeId) return undefined;
-    let ref = charUnclassifiedDraftsRef.current.get(activeId);
-    if (!ref) {
-      ref = { current: { text: '', picked: null } };
-      charUnclassifiedDraftsRef.current.set(activeId, ref);
-    }
-    return ref;
-  }, [activeId]);
+  const activeCharUnclassifiedDraftRef = useMemo(
+    () => (activeId ? getDraftRef(activeId, 'unclassified') : undefined),
+    [activeId, getDraftRef],
+  );
+  const getActiveCharDraftRef = useCallback(
+    (category: WorkspaceCategoryKey) => getDraftRef(activeId ?? BASE, category),
+    [activeId, getDraftRef],
+  );
   const handleCharUnclassifiedDraftChange = useCallback(
     (hasDraft: boolean) => {
       if (!activeId) return;
@@ -245,6 +319,8 @@ export function Editor({
     onOnlyEnabledChange: setOnlyEnabledTags,
     onExpandAll: () => saveCategoriesOpen(paneTarget, paneOpenKeys, true),
     onCollapseAll: () => saveCategoriesOpen(paneTarget, paneOpenKeys, false),
+    initialSearchOpen: sessionState?.searchOpen ?? false,
+    onSearchOpenChange: handleSearchOpenChange,
   });
 
   // ベース・ネガティブ・各キャラごとにスクロール位置を覚え、タブを切り替えたときや他の画面から戻ったときに戻す
@@ -308,6 +384,7 @@ export function Editor({
             onCharacterNegativeChange={onCharacterNegativeChange}
             filter={tagFilter}
             aliasMap={aliasMap}
+            draftRef={getDraftRef(NEGATIVE, 'negative')}
           />
         ) : active ? (
           <CharacterCard
@@ -330,6 +407,7 @@ export function Editor({
             peerCenters={peerCenters}
             characterTargets={characterTargets}
             aliasMap={aliasMap}
+            getDraftRef={getActiveCharDraftRef}
             unclassifiedDraftRef={activeCharUnclassifiedDraftRef}
             unclassifiedHasDraft={activeCharHasUnclassifiedDraft}
             onUnclassifiedDraftPresenceChange={handleCharUnclassifiedDraftChange}
@@ -359,7 +437,7 @@ export function Editor({
                 filter={tagFilter}
                 characters={characterTargets}
                 aliasMap={aliasMap}
-                draftRef={group.id === 'unclassified' ? baseUnclassifiedDraftRef : undefined}
+                draftRef={group.id === 'unclassified' ? baseUnclassifiedDraftRef : getDraftRef(BASE, group.id)}
                 onDraftPresenceChange={group.id === 'unclassified' ? setBaseUnclassifiedHasDraft : undefined}
               />
             ))}

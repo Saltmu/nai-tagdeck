@@ -411,3 +411,157 @@ it('keeps keyboard Tab focus inside tutorial overlay and target, and inerts non-
     modal.remove();
   }
 });
+
+const setInputValue = async (input: HTMLInputElement, value: string) => {
+  await act(async () => {
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+    setter.call(input, value);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await flush();
+};
+
+const getBackgroundInput = () =>
+  container.querySelector<HTMLInputElement>('section.category[data-category="background"] .tag-input input');
+
+const findTutorialLink = () =>
+  Array.from(container.querySelectorAll('a, button')).find(
+    (el) => el.textContent?.trim() === '操作チュートリアルを開く',
+  ) as HTMLElement | undefined;
+
+const openTutorialFromSettings = async () => {
+  const settingsTab = container.querySelector<HTMLButtonElement>('header button[aria-label="設定"]');
+  expect(settingsTab).toBeTruthy();
+  await act(async () => settingsTab!.click());
+  await flush();
+  await vi.waitFor(() => {
+    expect(findTutorialLink()).toBeTruthy();
+  });
+  await act(async () => findTutorialLink()!.click());
+  await flush();
+  await vi.waitFor(() => {
+    expect(container.querySelector('.tutorial-overlay-root')).toBeTruthy();
+    expect(container.querySelector('.tutorial-neon-step-num')).toBeTruthy();
+  });
+};
+
+it('preserves live unsaved draft and filter across tutorial start, exit, Escape, and restart (#258)', async () => {
+  localStorage.setItem('nai-tagdeck.first-run-complete', '1');
+  window.history.pushState({}, '', '/');
+  await renderApp();
+  await vi.waitFor(() => expect(getBackgroundInput()).toBeTruthy());
+
+  // 通常画面で背景欄に未確定文字を入力
+  await setInputValue(getBackgroundInput()!, 'live-unsaved');
+  expect(getBackgroundInput()!.value).toBe('live-unsaved');
+
+  // 通常画面で検索欄を開き、検索語を入力
+  const searchBtn = container.querySelector<HTMLButtonElement>('button[aria-label="タグ検索を開く"]');
+  expect(searchBtn).toBeTruthy();
+  await act(async () => searchBtn!.click());
+  await flush();
+  const liveSearchInput = container.querySelector<HTMLInputElement>('input[aria-label="タグを検索"]');
+  expect(liveSearchInput).toBeTruthy();
+  await setInputValue(liveSearchInput!, 'live-filter');
+  expect(liveSearchInput!.value).toBe('live-filter');
+
+  // 練習開始 → 通常の下書き・検索語は引き継がない
+  await openTutorialFromSettings();
+  await act(async () => findButton('次へ')!.click());
+  await flush();
+  await vi.waitFor(() => expect(getBackgroundInput()).toBeTruthy());
+  expect(getBackgroundInput()!.value).toBe('');
+  expect(container.querySelector<HTMLInputElement>('input[aria-label="タグを検索"]')).toBeNull();
+
+  // 練習中に未確定文字を入力
+  await setInputValue(getBackgroundInput()!, 'tutorial-unsaved');
+  expect(getBackgroundInput()!.value).toBe('tutorial-unsaved');
+
+  // 「終了」ボタンで通常画面へ戻り、下書きと検索語が復元される
+  await act(async () => findButton('終了')!.click());
+  await flush();
+  await vi.waitFor(() => expect(getBackgroundInput()).toBeTruthy());
+  expect(getBackgroundInput()!.value).toBe('live-unsaved');
+  expect(container.querySelector<HTMLInputElement>('input[aria-label="タグを検索"]')?.value).toBe('live-filter');
+
+  // 再開始すると前回の練習内容が残っていない
+  await openTutorialFromSettings();
+  await act(async () => findButton('次へ')!.click());
+  await flush();
+  await vi.waitFor(() => expect(getBackgroundInput()).toBeTruthy());
+  expect(getBackgroundInput()!.value).toBe('');
+
+  // Escape で終了しても通常画面の下書きと検索語が復元される
+  await setInputValue(getBackgroundInput()!, 'tutorial-unsaved-2');
+  await act(async () => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+  });
+  await flush();
+  await vi.waitFor(() => {
+    expect(container.querySelector('.tutorial-overlay-root')).toBeNull();
+    expect(getBackgroundInput()).toBeTruthy();
+  });
+  expect(getBackgroundInput()!.value).toBe('live-unsaved');
+  expect(container.querySelector<HTMLInputElement>('input[aria-label="タグを検索"]')?.value).toBe('live-filter');
+});
+
+it('does not write nai-tagdeck:editor-tab during tutorial and restores selected live character (#258)', async () => {
+  localStorage.setItem('nai-tagdeck.first-run-complete', '1');
+  vi.mocked(getKV).mockImplementation(async (key) => ({
+    workspace: {
+      base: { quality: [], style: [], background: [], lighting: [], framing: [], other: [], unclassified: [] },
+      negative: [],
+      characters: [
+        {
+          id: 'live-char-1',
+          name: '通常キャラ',
+          enabled: true,
+          tags: { subject: [], appearance: [], expression: [], clothing: [], pose: [], unclassified: [] },
+        },
+      ],
+    },
+  })[key as 'workspace'] as never);
+
+  const originalSetItem = Storage.prototype.setItem;
+  const tabWrites: string[] = [];
+  let recording = false;
+  vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key: string, value: string) {
+    if (recording && key === 'nai-tagdeck:editor-tab') {
+      tabWrites.push(value);
+    }
+    originalSetItem.call(this, key, value);
+  });
+
+  window.history.pushState({}, '', '/');
+  await renderApp();
+  await vi.waitFor(() => {
+    const charTab = Array.from(container.querySelectorAll<HTMLButtonElement>('[role="tab"]')).find((el) =>
+      el.textContent?.includes('通常キャラ'),
+    );
+    expect(charTab).toBeTruthy();
+  });
+
+  // 通常キャラを選択
+  const charTab = Array.from(container.querySelectorAll<HTMLButtonElement>('[role="tab"]')).find((el) =>
+    el.textContent?.includes('通常キャラ'),
+  )!;
+  await act(async () => charTab.click());
+  await flush();
+  expect(charTab.getAttribute('aria-selected')).toBe('true');
+
+  // ここからチュートリアル開始〜終了までの書き込みを記録する
+  recording = true;
+  await openTutorialFromSettings();
+  await act(async () => findButton('終了')!.click());
+  await flush();
+  recording = false;
+
+  expect(tabWrites).toEqual([]);
+  await vi.waitFor(() => {
+    const restoredTab = Array.from(container.querySelectorAll<HTMLButtonElement>('[role="tab"]')).find((el) =>
+      el.textContent?.includes('通常キャラ'),
+    );
+    expect(restoredTab?.getAttribute('aria-selected')).toBe('true');
+  });
+});
