@@ -126,14 +126,19 @@ export function normalizeCenter(raw: unknown): { x: number; y: number } | undefi
 
 // ---- 保存データの読み込み ----
 
-function normalizeTags(list: unknown[]): WorkTag[] {
+function normalizeTags(list: unknown[], seenIds?: Set<string>): WorkTag[] {
   return list.flatMap((item): WorkTag[] => {
     if (!item || typeof item !== 'object') return [];
     const t = item as Record<string, unknown>;
     if (typeof t.tag !== 'string' || !t.tag.trim()) return [];
+    let id = normalizeId(t.id);
+    if (seenIds) {
+      while (seenIds.has(id)) id = newId();
+      seenIds.add(id);
+    }
     return [
       {
-        id: normalizeId(t.id),
+        id,
         tag: t.tag.trim(),
         enabled: t.enabled !== false,
         weight: clampWeight(typeof t.weight === 'number' ? t.weight : 1),
@@ -146,13 +151,14 @@ function normalizeGroups(raw: unknown): TagGroups {
   const groups = emptyGroups();
   if (!raw || typeof raw !== 'object') return groups;
   const obj = raw as Record<string, unknown>;
+  const seenIds = new Set<string>();
   for (const key of PROMPT_CATEGORY_KEYS) {
     const list = obj[key];
-    if (Array.isArray(list)) groups[key] = normalizeTags(list);
+    if (Array.isArray(list)) groups[key] = normalizeTags(list, seenIds);
   }
   // 統合前のプロンプトと同じ順序になるよう、衣装の後ろに着衣状態をつなぐ。
   const dressState = obj[LEGACY_DRESS_STATE_CATEGORY];
-  if (Array.isArray(dressState)) groups.outfit.push(...normalizeTags(dressState));
+  if (Array.isArray(dressState)) groups.outfit.push(...normalizeTags(dressState, seenIds));
   return groups;
 }
 
@@ -169,7 +175,7 @@ export function hasNegative(raw: unknown): boolean {
 export function normalizeWorkspace(raw: unknown, fallbackNegative?: readonly WorkTag[]): Workspace {
   const negative = () =>
     hasNegative(raw)
-      ? normalizeTags((raw as { negative: unknown[] }).negative)
+      ? normalizeTags((raw as { negative: unknown[] }).negative, new Set<string>())
       : fallbackNegative ? fallbackNegative.map((t) => ({ ...t })) : defaultNegativeTags();
   if (!raw || typeof raw !== 'object') return { ...emptyWorkspace(), negative: negative() };
   const obj = raw as Record<string, unknown>;

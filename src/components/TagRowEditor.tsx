@@ -92,11 +92,15 @@ export function TagRowEditor({
 
     if (saveToDict && onSaveDictionary) {
       setSaving(true);
+      const hasExplicitCategoryChange = hasMoveTargets
+        ? Boolean(selectedMove)
+        : currentCategory !== 'negative' && fallbackDictCategory !== defaultDictCategory(currentCategory);
       const dictErr = await onSaveDictionary({
         tag: draft.trim(),
         alias: aliasDraft.trim(),
         category: targetCategoryForDict,
         default_weight: tag.weight,
+        ...(hasExplicitCategoryChange ? {} : { preserveExistingCategory: true }),
       });
       setSaving(false);
       if (dictErr) {

@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CategorySection } from '../src/components/CategorySection';
 import { DialogProvider } from '../src/components/Dialogs';
+import { useTagRegistration } from '../src/hooks/useTagRegistration';
 import { useTagUndo } from '../src/hooks/useTagUndo';
 import {
   BASE_CATEGORY_GROUPS,
@@ -11,7 +12,7 @@ import {
   CHARACTER_CATEGORY_KEYS,
   PROMPT_CATEGORY_KEYS,
 } from '../src/lib/categories';
-import { BASE, emptyGroups, emptyWorkspace, workspaceReducer } from '../src/lib/workspace';
+import { BASE, emptyGroups, emptyWorkspace, normalizeWorkspace, workspaceReducer } from '../src/lib/workspace';
 import type { DictEntry, WorkTag, Workspace } from '../src/types';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -479,5 +480,107 @@ describe('カテゴリ集約と集約カード内操作', () => {
     await act(async () => saveBtn.click());
     expect(container.querySelector('.tag-edit-error')?.textContent).toContain('同じタグがこのカテゴリにあります');
     expect(latest.base.quality.map((t) => t.tag)).toEqual(['best quality']);
+  });
+
+  it('集約カード内の並べ替え後に読みを編集しても既存の辞書カテゴリを上書きせず、重複IDも正規化およびカテゴリ別操作で誤動作しない', async () => {
+    // 1) normalizeWorkspace は異なるカテゴリ間で衝突した ID を重複解消する
+    const restored = normalizeWorkspace({
+      base: {
+        quality: [{ id: 'dup-1', tag: 'masterpiece', enabled: true, weight: 1 }],
+        style: [{ id: 'dup-1', tag: 'watercolor', enabled: true, weight: 1 }],
+      },
+      characters: [],
+      negative: [],
+    });
+    expect(restored.base.quality[0]!.id).toBe('dup-1');
+    expect(restored.base.style[0]!.id).not.toBe('dup-1');
+
+    // 2) 未正規化で同一 ID が残るデータでも、style 側の行を削除したときに quality 側を誤削除しない
+    const rawDup: Workspace = emptyWorkspace();
+    rawDup.base.quality = [makeTag('same-id', 'masterpiece')];
+    rawDup.base.style = [makeTag('same-id', 'watercolor')];
+    let latestDup = rawDup;
+    function DupHarness() {
+      const [ws, dispatch] = useReducer(workspaceReducer, rawDup);
+      latestDup = ws;
+      const group = BASE_CATEGORY_GROUPS[0]!;
+      return (
+        <DialogProvider>
+          <CategorySection
+            target={BASE}
+            category={group.id}
+            title={group.label}
+            tags={ws.base[group.id]}
+            groupCategories={group.categories}
+            tagsByCategory={ws.base}
+            defaultInsertCategory={group.defaultCategory}
+            dispatch={dispatch}
+            entries={[]}
+            syntax="numeric"
+            isKnown={() => false}
+            onCopy={vi.fn()}
+            notify={vi.fn()}
+          />
+        </DialogProvider>
+      );
+    }
+    await act(async () => root.render(<DupHarness />));
+    const removeStyleBtn = container.querySelector<HTMLButtonElement>('button[aria-label="watercolor を削除"]')!;
+    await act(async () => removeStyleBtn.click());
+    expect(latestDup.base.quality.map((t) => t.tag)).toEqual(['masterpiece']);
+    expect(latestDup.base.style).toEqual([]);
+
+    // 3) style 登録済みのタグを quality 側へ並べ替えた後、読みだけ編集しても辞書カテゴリ style が維持される
+    const savedEntries: DictEntry[] = [];
+    const dictEntries: DictEntry[] = [
+      { id: 'd-style', tag: 'watercolor', category: 'style', alias: '水彩', default_weight: 1, sort_order: 0, updated_at: '' },
+    ];
+    const wsSort: Workspace = emptyWorkspace();
+    wsSort.base.quality = [makeTag('q1', 'watercolor')]; // 並べ替えで quality へ移った状態
+    function RegHarness() {
+      const [ws, dispatch] = useReducer(workspaceReducer, wsSort);
+      const { upsertFromEditor } = useTagRegistration({
+        entries: dictEntries,
+        save: async (entry) => {
+          savedEntries.push(entry);
+        },
+        notify: vi.fn(),
+      });
+      const group = BASE_CATEGORY_GROUPS[0]!;
+      return (
+        <DialogProvider>
+          <CategorySection
+            target={BASE}
+            category={group.id}
+            title={group.label}
+            tags={ws.base[group.id]}
+            groupCategories={group.categories}
+            tagsByCategory={ws.base}
+            defaultInsertCategory={group.defaultCategory}
+            dispatch={dispatch}
+            entries={dictEntries}
+            syntax="numeric"
+            isKnown={(t) => t === 'watercolor'}
+            onCopy={vi.fn()}
+            notify={vi.fn()}
+            onSaveDictionary={upsertFromEditor}
+          />
+        </DialogProvider>
+      );
+    }
+    await act(async () => root.render(<RegHarness />));
+    const editBtn = container.querySelector<HTMLButtonElement>('button[aria-label="watercolor を編集"]')!;
+    await act(async () => editBtn.click());
+    const aliasInput = container.querySelector<HTMLInputElement>('input[aria-label="watercolor の日本語名・読み"]')!;
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+      setter.call(aliasInput, '水彩画 すいさいが');
+      aliasInput.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const saveBtn = container.querySelector<HTMLButtonElement>('button[aria-label="保存"]')!;
+    await act(async () => saveBtn.click());
+    expect(savedEntries).toHaveLength(1);
+    expect(savedEntries[0]!.category).toBe('style');
+    expect(savedEntries[0]!.alias).toBe('水彩画 すいさいが');
   });
 });
