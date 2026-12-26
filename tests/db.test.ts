@@ -166,4 +166,23 @@ describe('db connection recovery', () => {
     await readAllAppData();
     expect(createdStores).toEqual(['dictionary', 'kv', 'meta']);
   });
+
+  it('writes only specified keys including explicit null via setKVs fallback', async () => {
+    const db = createFakeDB();
+    openDBMock.mockResolvedValueOnce(db);
+
+    const { getKV, setKV, setKVs } = await import('../src/lib/db');
+    await setKV('settings', { theme: 'dark' });
+    await setKV('activePreset', 'p1');
+
+    await setKVs({
+      workspace: { v: 2 },
+      activePreset: null,
+      settings: undefined,
+    });
+
+    expect(await getKV('workspace')).toEqual({ v: 2 });
+    expect(await getKV('activePreset')).toBeNull();
+    expect(await getKV('settings')).toEqual({ theme: 'dark' });
+  });
 });
