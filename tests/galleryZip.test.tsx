@@ -158,6 +158,116 @@ it('does not export a zip after its pinned images are removed', async () => {
   expect(onDownloaded).not.toHaveBeenCalled();
 });
 
+it('ignores repeated clicks while a zip export is already in progress', async () => {
+  const pinned = image(5, { pinned: true });
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const read = pinned.blob.arrayBuffer.bind(pinned.blob);
+  pinned.blob.arrayBuffer = () => gate.then(() => read());
+  const onDownloaded = vi.fn();
+  const saved = captureDownloads();
+  await renderGallery([pinned], { onDownloaded });
+
+  await act(async () => {
+    zipButton().click();
+    zipButton().click();
+  });
+  expect(zipButton().getAttribute('aria-busy')).toBe('true');
+
+  await act(async () => {
+    release();
+    await gate;
+    await vi.waitFor(() => expect(saved).toHaveLength(1), { timeout: 5000 });
+  });
+  expect(saved).toHaveLength(1);
+  expect(onDownloaded).toHaveBeenCalledTimes(1);
+  expect(onDownloaded).toHaveBeenCalledWith('img-5');
+});
+
+it('does not download or mark images downloaded when unmounted during blob read', async () => {
+  const pending = image(6, { pinned: true });
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const read = pending.blob.arrayBuffer.bind(pending.blob);
+  pending.blob.arrayBuffer = () => gate.then(() => read());
+  const onDownloaded = vi.fn();
+  const saved = captureDownloads();
+  await renderGallery([pending], { onDownloaded });
+
+  act(() => {
+    zipButton().click();
+  });
+  await act(async () => {
+    root.unmount();
+  });
+  // Prepare a fresh root so afterEach can unmount cleanly
+  root = createRoot(container);
+
+  release();
+  await act(async () => {
+    await gate;
+  });
+  expect(saved).toHaveLength(0);
+  expect(onDownloaded).not.toHaveBeenCalled();
+});
+
+it('shows an error banner when zip creation fails and allows retrying successfully', async () => {
+  const pinned = image(7, { pinned: true });
+  const unpinned = image(8, { pinned: false });
+  const originalRead = pinned.blob.arrayBuffer.bind(pinned.blob);
+  pinned.blob.arrayBuffer = vi
+    .fn()
+    .mockRejectedValueOnce(new Error('read failed'))
+    .mockImplementationOnce(() => originalRead());
+  const onDownloaded = vi.fn();
+  const saved = captureDownloads();
+  await renderGallery([pinned, unpinned], { onDownloaded });
+
+  await act(async () => {
+    zipButton().click();
+  });
+  await vi.waitFor(() => expect(container.querySelector('.error-banner')?.textContent).toBe('ZIP の作成に失敗しました'));
+  expect(saved).toHaveLength(0);
+  expect(onDownloaded).not.toHaveBeenCalled();
+  expect(zipButton().getAttribute('aria-busy')).toBe('false');
+
+  await act(async () => {
+    zipButton().click();
+  });
+  await vi.waitFor(() => expect(saved).toHaveLength(1), { timeout: 5000 });
+  expect(container.querySelector('.error-banner')).toBeNull();
+  expect(onDownloaded.mock.calls.map((call) => call[0])).toEqual(['img-7']);
+});
+
+it('does not show a stale error when a pinned image is removed before blob read rejects', async () => {
+  const pending = image(9, { pinned: true });
+  let rejectRead!: (err: Error) => void;
+  const gate = new Promise<ArrayBuffer>((_, reject) => {
+    rejectRead = reject;
+  });
+  pending.blob.arrayBuffer = () => gate;
+  const onDownloaded = vi.fn();
+  const saved = captureDownloads();
+  await renderGallery([pending], { onDownloaded });
+
+  act(() => {
+    zipButton().click();
+  });
+  await renderGallery([], { onDownloaded });
+  await act(async () => {
+    rejectRead(new Error('removed'));
+    await gate.catch(() => {});
+  });
+  expect(container.querySelector('.error-banner')).toBeNull();
+  expect(saved).toHaveLength(0);
+  expect(onDownloaded).not.toHaveBeenCalled();
+});
+
+
 it('disables pinned zip action when nothing is pinned, renders visual retention meter with byte limit and tab-close warning, and toggles pin', async () => {
   const onTogglePin = vi.fn();
   await renderGallery([], { onTogglePin });
