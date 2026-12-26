@@ -317,16 +317,19 @@ it('keeps keyboard Tab focus inside tutorial overlay and target, and inerts non-
   await flush();
 
   const genBar = container.querySelector<HTMLElement>('.generate-bar')!;
-  let reachedSizePicker = false;
+  const focusedRadios = new Set<Element>();
   for (let i = 0; i < 12; i++) {
     await act(async () => {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
     });
     const active = document.activeElement;
     expect(overlay.contains(active) || genBar.contains(active)).toBe(true);
-    if (active?.getAttribute('role') === 'radio' && genBar.contains(active)) reachedSizePicker = true;
+    if (active?.getAttribute('role') === 'radio' && genBar.contains(active)) {
+      expect(active.getAttribute('aria-checked')).toBe('true');
+      focusedRadios.add(active);
+    }
   }
-  expect(reachedSizePicker).toBe(true);
+  expect(focusedRadios.size).toBe(1);
 
   // 目次からステップ 8（トークン設定）へ移動
   const tocBtn = findButton('目次');

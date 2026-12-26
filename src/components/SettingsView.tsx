@@ -261,7 +261,13 @@ export function SettingsView({
           </div>
         </section>
         </div>
-        <TokenSettings token={token} notify={notify} anlas={anlas} sectionId="token-section" />
+        <TokenSettings
+          key={tutorialMode ? 'tutorial' : 'live'}
+          token={token}
+          notify={notify}
+          anlas={anlas}
+          sectionId="token-section"
+        />
         <div className="settings-content" inert={tutorialMode || undefined}>
         <BackupCard
           getData={getBackup}

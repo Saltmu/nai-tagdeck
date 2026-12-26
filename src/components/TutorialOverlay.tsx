@@ -49,15 +49,21 @@ const FOCUSABLE_SELECTOR = [
   '[tabindex]:not([tabindex="-1"])',
 ].join(', ');
 
+function isTabbable(el: HTMLElement): boolean {
+  if (el.closest('[hidden], [inert]')) return false;
+  if (el.getAttribute('aria-disabled') === 'true') return false;
+  if (el.tabIndex < 0) return false;
+  return true;
+}
+
 function collectFocusable(root: Element | null): HTMLElement[] {
   if (!root) return [];
   const results: HTMLElement[] = [];
-  if (root instanceof HTMLElement && root.matches(FOCUSABLE_SELECTOR) && !root.closest('[hidden], [inert]') && root.getAttribute('aria-disabled') !== 'true') {
+  if (root instanceof HTMLElement && root.matches(FOCUSABLE_SELECTOR) && isTabbable(root)) {
     results.push(root);
   }
   for (const el of root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)) {
-    if (el.closest('[hidden], [inert]')) continue;
-    if (el.getAttribute('aria-disabled') === 'true') continue;
+    if (!isTabbable(el)) continue;
     results.push(el);
   }
   return results;
