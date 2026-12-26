@@ -5,6 +5,7 @@ import {
   BASE_CATEGORY_GROUPS,
   CHARACTER_CATEGORY_GROUPS,
   PROMPT_CATEGORY_KEYS,
+  UNCLASSIFIED_CATEGORY_GROUP,
   categoryLabel,
   editorGroupLabel,
 } from '../lib/categories';
@@ -216,7 +217,9 @@ export const CategorySection = memo(function CategorySection({
 
   const moveTargets = useMemo<MoveTargetGroup[] | undefined>(() => {
     if (category === 'negative') return undefined;
-    const ownGroups = (target === BASE ? BASE_CATEGORY_GROUPS : CHARACTER_CATEGORY_GROUPS).filter(
+    const baseMoveGroups = [...BASE_CATEGORY_GROUPS, UNCLASSIFIED_CATEGORY_GROUP];
+    const charMoveGroups = [...CHARACTER_CATEGORY_GROUPS, UNCLASSIFIED_CATEGORY_GROUP];
+    const ownGroups = (target === BASE ? baseMoveGroups : charMoveGroups).filter(
       (g) => !memberCategories.includes(g.id),
     );
     const ownLabel = target === BASE ? 'ベース' : characters?.find((ch) => ch.id === target)?.label || scopeLabel || 'このキャラ';
@@ -232,7 +235,7 @@ export const CategorySection = memo(function CategorySection({
         groups.push({
           id: BASE,
           label: 'ベース',
-          options: BASE_CATEGORY_GROUPS.map((g) => ({ target: BASE, category: g.defaultCategory, label: g.label })),
+          options: baseMoveGroups.map((g) => ({ target: BASE, category: g.defaultCategory, label: g.label })),
         });
       }
       for (const ch of characters) {
@@ -240,7 +243,7 @@ export const CategorySection = memo(function CategorySection({
         groups.push({
           id: ch.id,
           label: ch.label,
-          options: CHARACTER_CATEGORY_GROUPS.map((g) => ({ target: ch.id, category: g.defaultCategory, label: g.label })),
+          options: charMoveGroups.map((g) => ({ target: ch.id, category: g.defaultCategory, label: g.label })),
         });
       }
     }
@@ -368,21 +371,32 @@ export const CategorySection = memo(function CategorySection({
     }
     return map;
   }, [memberCategories, dispatch, target, isGrouped]);
+  const addGroupCategories = isGrouped && groupCategories && groupCategories.length > 1 ? groupCategories : undefined;
+  const groupCategoriesForAdd = useCallback(
+    (tag: string) => {
+      if (!addGroupCategories) return undefined;
+      const key = normalize(tag);
+      return itemsRef.current.some((item) => normalize(item.tag.tag) === key) ? addGroupCategories : undefined;
+    },
+    [addGroupCategories],
+  );
   const handleAdd = useCallback(
     (tag: string, weight: number) => {
       const dest = resolveInsertCategory(tag);
-      dispatch({ type: 'add', target, category: dest, tag, weight });
+      const gc = groupCategoriesForAdd(tag);
+      dispatch({ type: 'add', target, category: dest, tag, weight, ...(gc ? { groupCategories: gc } : {}) });
       onAdded?.(tag);
     },
-    [dispatch, target, resolveInsertCategory, onAdded],
+    [dispatch, target, resolveInsertCategory, groupCategoriesForAdd, onAdded],
   );
   const handlePick = useCallback(
     (tag: string, weight: number, pickedCategory: CategoryKey) => {
       const dest = resolveInsertCategory(tag, pickedCategory);
-      dispatch({ type: 'add', target, category: dest, tag, weight });
+      const gc = groupCategoriesForAdd(tag);
+      dispatch({ type: 'add', target, category: dest, tag, weight, ...(gc ? { groupCategories: gc } : {}) });
       onAdded?.(tag);
     },
-    [dispatch, target, resolveInsertCategory, onAdded],
+    [dispatch, target, resolveInsertCategory, groupCategoriesForAdd, onAdded],
   );
   const handleAddMany = useCallback(
     (items: ReadonlyArray<{ tag: string; weight: number }>) => {
@@ -394,13 +408,22 @@ export const CategorySection = memo(function CategorySection({
       }
       dispatch({
         type: 'addMany',
-        items: items.map(({ tag, weight }) => ({ target, category: resolveInsertCategory(tag), tag, weight })),
+        items: items.map(({ tag, weight }) => {
+          const gc = groupCategoriesForAdd(tag);
+          return {
+            target,
+            category: resolveInsertCategory(tag),
+            tag,
+            weight,
+            ...(gc ? { groupCategories: gc } : {}),
+          };
+        }),
       });
       if (onAdded) {
         for (const { tag } of items) onAdded(tag);
       }
     },
-    [dispatch, target, resolveInsertCategory, handleAdd, onAdded],
+    [dispatch, target, resolveInsertCategory, groupCategoriesForAdd, handleAdd, onAdded],
   );
 
   const pasteTags = async () => {
@@ -420,7 +443,16 @@ export const CategorySection = memo(function CategorySection({
 
     dispatch({
       type: 'addMany',
-      items: parsed.map(({ tag, weight }) => ({ target, category: resolveInsertCategory(tag), tag, weight })),
+      items: parsed.map(({ tag, weight }) => {
+        const gc = groupCategoriesForAdd(tag);
+        return {
+          target,
+          category: resolveInsertCategory(tag),
+          tag,
+          weight,
+          ...(gc ? { groupCategories: gc } : {}),
+        };
+      }),
     });
   };
 

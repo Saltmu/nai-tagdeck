@@ -19,7 +19,7 @@ export const BASE: TargetId = 'base';
 export const NEGATIVE: TargetId = 'negative';
 
 type TagAction =
-  | { type: 'add'; tag: string; weight?: number }
+  | { type: 'add'; tag: string; weight?: number; groupCategories?: readonly PromptCategoryKey[] }
   | { type: 'toggle'; id: string }
   | { type: 'setWeight'; id: string; weight: number }
   | { type: 'setTag'; id: string; tag: string }
@@ -36,6 +36,7 @@ export interface AddTagItem {
   category: WorkspaceCategoryKey;
   tag: string;
   weight?: number;
+  groupCategories?: readonly PromptCategoryKey[];
 }
 
 export type WorkspaceAction =
@@ -454,6 +455,22 @@ function pickOneAcrossGroups(
   return changed ? next : groups;
 }
 
+function addTagInGroup(
+  groups: TagGroups,
+  category: PromptCategoryKey,
+  tag: string,
+  weight: number | undefined,
+  groupCategories: readonly PromptCategoryKey[],
+): TagGroups {
+  const trimmed = tag.trim();
+  if (!trimmed) return groups;
+  const key = normalize(trimmed);
+  if (groupCategories.some((cat) => groups[cat].some((t) => normalize(t.tag) === key))) {
+    return setTagEnabledAcrossGroups(groups, groupCategories, trimmed, true);
+  }
+  return updateGroups(groups, category, { type: 'add', tag: trimmed, weight });
+}
+
 function applyTagAction(
   state: Workspace,
   action: TagAction & { target: TargetId; category: WorkspaceCategoryKey },
@@ -462,6 +479,21 @@ function applyTagAction(
   if (category === 'negative') {
     const negative = reduceTags(state.negative, action);
     return negative === state.negative ? state : { ...state, negative };
+  }
+  if (action.type === 'add' && action.groupCategories && action.groupCategories.length > 1) {
+    const allowed = allowedPromptCategories(state, target);
+    if (!allowed) return state;
+    const validGroup = action.groupCategories.filter((c) => allowed.includes(c));
+    if (validGroup.length > 1) {
+      if (target === BASE) {
+        const base = addTagInGroup(state.base, category, action.tag, action.weight, validGroup);
+        return base === state.base ? state : { ...state, base };
+      }
+      return updateCharacter(state, target, (c) => {
+        const tags = addTagInGroup(c.tags, category, action.tag, action.weight, validGroup);
+        return tags === c.tags ? c : { ...c, tags };
+      });
+    }
   }
   if (target === BASE) {
     const base = updateGroups(state.base, category, action);

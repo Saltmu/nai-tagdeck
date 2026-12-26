@@ -740,4 +740,70 @@ describe('カテゴリ集約と集約カード内操作', () => {
     expect(unclSection()!.querySelector<HTMLButtonElement>('.disclosure')!.getAttribute('aria-expanded')).toBe('true');
     expect(unclInput().value).toBe('char draft');
   });
+
+  it('タグ移動先に未分類を含め、複数内部カテゴリに跨るOFF同名タグの再追加でグループ内全行を重み維持でONに戻す', async () => {
+    const initial: Workspace = emptyWorkspace();
+    initial.base.quality = [makeTag('q1', 'masterpiece', { enabled: false, weight: 1.2 })];
+    initial.base.style = [makeTag('s1', 'masterpiece', { enabled: false, weight: 0.8 })];
+    let latest: Workspace = initial;
+    function Harness() {
+      const [ws, dispatch] = useReducer(workspaceReducer, initial);
+      latest = ws;
+      const group = BASE_CATEGORY_GROUPS[0]!;
+      return (
+        <DialogProvider>
+          <CategorySection
+            target={BASE}
+            category={group.id}
+            title={group.label}
+            tags={ws.base[group.id]}
+            groupCategories={group.categories}
+            tagsByCategory={ws.base}
+            defaultInsertCategory={group.defaultCategory}
+            dispatch={dispatch}
+            entries={[]}
+            syntax="numeric"
+            isKnown={() => false}
+            onCopy={vi.fn()}
+            notify={vi.fn()}
+            characters={[{ id: 'c1', label: '1. キャラ1' }]}
+          />
+        </DialogProvider>
+      );
+    }
+
+    await act(async () => root.render(<Harness />));
+
+    // 入力欄から masterpiece を追加すると quality・style 両方の OFF 行が重み維持で ON になる
+    const input = container.querySelector<HTMLInputElement>('.tag-input input')!;
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+      setter.call(input, 'masterpiece');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const addBtn = [...container.querySelectorAll<HTMLButtonElement>('.tag-input button')].find((b) => b.textContent === '追加')!;
+    await act(async () => addBtn.click());
+    expect(latest.base.quality.map((t) => ({ id: t.id, enabled: t.enabled, weight: t.weight }))).toEqual([
+      { id: 'q1', enabled: true, weight: 1.2 },
+    ]);
+    expect(latest.base.style.map((t) => ({ id: t.id, enabled: t.enabled, weight: t.weight }))).toEqual([
+      { id: 's1', enabled: true, weight: 0.8 },
+    ]);
+
+    // 移動先プルダウンにベース・キャラそれぞれの「未分類」が含まれ、未分類へ移動できる
+    const editBtn = container.querySelectorAll<HTMLButtonElement>('button[aria-label="masterpiece を編集"]')[0]!;
+    await act(async () => editBtn.click());
+    const moveSelect = container.querySelector<HTMLSelectElement>('select.tag-edit-move')!;
+    const optionTexts = [...moveSelect.options].map((o) => o.textContent);
+    expect(optionTexts).toContain('ベース / 未分類');
+    expect(optionTexts).toContain('1. キャラ1 / 未分類');
+    const baseUnclOption = [...moveSelect.options].find((o) => o.textContent === 'ベース / 未分類')!;
+    await act(async () => {
+      moveSelect.value = baseUnclOption.value;
+      moveSelect.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    const saveBtn = container.querySelector<HTMLButtonElement>('button[aria-label="保存"]')!;
+    await act(async () => saveBtn.click());
+    expect(latest.base.unclassified.map((t) => t.id)).toEqual(['q1']);
+  });
 });
