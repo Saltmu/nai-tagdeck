@@ -1,21 +1,16 @@
-import { lazy, Suspense, type MouseEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnlasBalance } from './components/AnlasBalance';
 import { AppErrorBanners } from './components/AppErrorBanners';
-import { Editor } from './components/Editor';
-import { GeneratePanel } from './components/GeneratePanel';
-import { PromptPreview } from './components/PromptPreview';
-import { Gallery } from './components/Gallery';
-import { GenerateDock, type DockTabSignal } from './components/GenerateDock';
-import { GenerateBar } from './components/GenerateBar';
-import { ReferencePanel } from './components/ReferencePanel';
-import { SeedLock } from './components/SeedLock';
+import type { DockTabSignal } from './components/GenerateDock';
+import { Workbench } from './components/Workbench';
 import { LatestPreview } from './components/LatestPreview';
+import { SeedLock } from './components/SeedLock';
 import { ChunkErrorBoundary } from './components/ChunkErrorBoundary';
 import { TutorialOverlayError, TutorialOverlayLoading } from './components/TutorialOverlayFallback';
 import { useDictionary } from './hooks/useDictionary';
 import { useHeaderHeight } from './hooks/useHeaderHeight';
-import { useWorkbenchSplit, MAX_GENERATE_RATIO, MIN_GENERATE_RATIO } from './hooks/useWorkbenchSplit';
 import { useWindowScrollMemory } from './hooks/useWindowScrollMemory';
+import { useDerivedPrompts, useWorkbenchSession } from './hooks/useWorkbenchSession';
 import { useGenerationSettings, useSettings, useWorkspace } from './hooks/useWorkspace';
 import { Toast, type ToastHandle } from './components/Toast';
 import { useToken } from './hooks/useToken';
@@ -36,8 +31,7 @@ import { usePromptImportApply } from './hooks/usePromptImportApply';
 import { useDialogs } from './components/Dialogs';
 import { isEmptyWorkspace } from './lib/presets';
 import { isDefaultSettings } from './lib/settings';
-import { isDefaultGeneration, resolveSize } from './lib/generation';
-import { buildCategoryPrompt, buildCharacterPrompts, buildPrompt } from './lib/prompt';
+import { isDefaultGeneration } from './lib/generation';
 import { SwUpdateNotice } from './components/SwUpdateNotice';
 import { TabSyncNotice } from './components/TabSyncNotice';
 import { useTabSync } from './hooks/useTabSync';
@@ -66,13 +60,6 @@ type Tab = 'editor' | 'generate' | 'dictionary' | 'settings';
 
 const noop = () => {};
 const noopAsync = async () => {};
-const TUTORIAL_DISABLED_HISTORY = {
-  canUndo: false,
-  canRedo: false,
-  undo: noop,
-  redo: noop,
-  status: '',
-};
 
 const PRIMARY_TABS: Array<{ key: 'editor' | 'generate'; label: string; icon: ReactNode }> = [
   { key: 'editor', label: '編集', icon: <EditIcon /> },
@@ -163,15 +150,8 @@ export default function App({ onResetAll }: { onResetAll: () => void }) {
     }
   }, [startTutorialOverlay]);
   useWindowScrollMemory(tab);
-  const workbenchRef = useRef<HTMLDivElement>(null);
-  const split = useWorkbenchSplit(workbenchRef);
-  // 広い画面では、画像エリアをクリックしたらドックを閉じる（バーは初期表示と同じ形で残る）
   const [dockCollapse, setDockCollapse] = useState(0);
   const [dockOpenTab, setDockOpenTab] = useState<DockTabSignal>({ tab: 'prompt', seq: 0 });
-  const hideDockOnImageClick = (e: MouseEvent<HTMLDivElement>) => {
-    if ((e.target as Element).closest('.generate-console, .dock, .generate-bar, .viewer, .inpaint-dialog, .thumb-menu-wrap')) return;
-    if (window.matchMedia?.('(min-width: 1100px)').matches) setDockCollapse((n) => n + 1);
-  };
   const settingsRef = useRef(settings);
   const generationRef = useRef(generation);
   const workspaceRef = useRef(workspace);
@@ -241,18 +221,11 @@ export default function App({ onResetAll }: { onResetAll: () => void }) {
     dictionary, workspace, dispatch: replaceWithoutHistory, presets, notify: show, onOpenEditor: openEditor,
   });
 
-  const basePrompt = useMemo(
-    () => buildPrompt(workspace.base, settings.weightSyntax),
-    [workspace.base, settings.weightSyntax],
-  );
-  const characterPrompts = useMemo(
-    () => buildCharacterPrompts(workspace.characters, settings.weightSyntax),
-    [workspace.characters, settings.weightSyntax],
-  );
-  const negativePrompt = useMemo(
-    () => buildCategoryPrompt(workspace.negative, settings.weightSyntax),
-    [workspace.negative, settings.weightSyntax],
-  );
+  const {
+    basePrompt,
+    characterPrompts,
+    negativePrompt,
+  } = useDerivedPrompts(workspace, settings.weightSyntax);
 
   const copy = useCallback(
     async (text: string, label: string) => {
@@ -456,46 +429,135 @@ export default function App({ onResetAll }: { onResetAll: () => void }) {
   const headerRef = useRef<HTMLElement>(null);
   useHeaderHeight(headerRef);
 
-  const tutorialActive = tutorialOverlay.active;
-  const tutorialSandbox = tutorialOverlay.sandbox;
-  const activeWorkspace = tutorialActive ? tutorialSandbox.workspace : workspace;
-  const activeDispatch = tutorialActive ? tutorialSandbox.dispatch : dispatch;
-  const activeDictionary = tutorialActive ? tutorialSandbox.dictionary : dictionary;
-  const activePresets = tutorialActive ? tutorialSandbox.presets : presets;
-  const activeToken = tutorialActive ? tutorialSandbox.token : token;
-  const activeGeneration = tutorialActive ? tutorialSandbox.generation : generation;
-  const activeUpdateGeneration = tutorialActive ? tutorialSandbox.updateGeneration : updateGeneration;
-  const activeSyntax = tutorialActive ? tutorialSandbox.syntax : settings.weightSyntax;
-  const activeOnSyntaxChange = tutorialActive ? tutorialSandbox.setSyntax : handleSyntaxChange;
-  const activeCharacterNegative = tutorialActive ? tutorialSandbox.characterNegative : settings.characterNegativePrompt;
-  const activeOnCharacterNegativeChange = tutorialActive ? tutorialSandbox.setCharacterNegative : handleCharacterNegativeChange;
-  const activeImages = tutorialActive ? tutorialSandbox.images : imageStore.images;
-  const activeGenerating = tutorialActive ? tutorialSandbox.generating : generator.generating;
-  const tutorialGenerator = useMemo(
-    () => ({
-      ...generator,
-      generating: tutorialSandbox.generating,
-      error: null,
-      cancel: tutorialSandbox.cancelGenerate,
-      dismissError: noop,
-    }),
-    [generator, tutorialSandbox.generating, tutorialSandbox.cancelGenerate],
+  const onStartInpaintFromImage = useCallback(
+    (img: GeneratedImage) => {
+      void handleStartInpaintFromImage(img);
+    },
+    [handleStartInpaintFromImage],
   );
+  const onStartInpaintFromFile = useCallback(
+    (file: File) => {
+      void handleStartInpaintFromFile(file);
+    },
+    [handleStartInpaintFromFile],
+  );
+  const onResumeInpaint = useCallback(() => {
+    void handleResumeInpaint();
+  }, [handleResumeInpaint]);
+  const onToggleInpaintEnabled = useCallback(
+    (enabled: boolean) => {
+      void handleToggleInpaintEnabled(enabled);
+    },
+    [handleToggleInpaintEnabled],
+  );
+  const onDiscardInpaint = useCallback(() => {
+    void handleDiscardInpaint();
+  }, [handleDiscardInpaint]);
+  const onDisableInpaint = useCallback(() => {
+    inpaint.setEnabled(false);
+  }, [inpaint.setEnabled]);
+
+  const tutorialActive = tutorialOverlay.active;
   const handleTutorialOpenSettings = useCallback(() => {
     tutorialOverlay.goToStep(7);
   }, [tutorialOverlay.goToStep]);
-  const activeBasePrompt = useMemo(
-    () => (tutorialActive ? buildPrompt(activeWorkspace.base, activeSyntax) : basePrompt),
-    [tutorialActive, activeWorkspace.base, activeSyntax, basePrompt],
+
+  const liveWorkbenchInput = useMemo(
+    () => ({
+      workspace,
+      dispatch,
+      loaded,
+      dictionary,
+      presets,
+      syntax: settings.weightSyntax,
+      onSyntaxChange: handleSyntaxChange,
+      characterNegative: settings.characterNegativePrompt,
+      onCharacterNegativeChange: handleCharacterNegativeChange,
+      settingsReady,
+      generation,
+      onGenerationChange: updateGeneration,
+      onClearSeed: handleClearSeed,
+      token,
+      anlas,
+      generator,
+      blocker,
+      onGenerate: startGenerate,
+      onOpenSettings: openSettings,
+      onOpenDisclaimer: openDisclaimer,
+      onPickPng: promptImport.pickPng,
+      onReadPng: promptImport.openPromptImport,
+      onUseSeed: applySeed,
+      onUseAsReference: handleUseAsReference,
+      onStartInpaintFromImage,
+      onStartInpaintFromFile,
+      onResumeInpaint,
+      onToggleInpaintEnabled,
+      onDiscardInpaint,
+      onDisableInpaint,
+      onOpenReferenceTab: openReferenceTab,
+      imageStore,
+      referenceImage,
+      inpaint,
+      history: tagUndo,
+    }),
+    [
+      workspace,
+      dispatch,
+      loaded,
+      dictionary,
+      presets,
+      settings.weightSyntax,
+      handleSyntaxChange,
+      settings.characterNegativePrompt,
+      handleCharacterNegativeChange,
+      settingsReady,
+      generation,
+      updateGeneration,
+      handleClearSeed,
+      token,
+      anlas,
+      generator,
+      blocker,
+      startGenerate,
+      openSettings,
+      openDisclaimer,
+      promptImport.pickPng,
+      promptImport.openPromptImport,
+      applySeed,
+      handleUseAsReference,
+      onStartInpaintFromImage,
+      onStartInpaintFromFile,
+      onResumeInpaint,
+      onToggleInpaintEnabled,
+      onDiscardInpaint,
+      onDisableInpaint,
+      openReferenceTab,
+      imageStore,
+      referenceImage,
+      inpaint,
+      tagUndo,
+    ],
   );
-  const activeCharacterPrompts = useMemo(
-    () => (tutorialActive ? buildCharacterPrompts(activeWorkspace.characters, activeSyntax) : characterPrompts),
-    [tutorialActive, activeWorkspace.characters, activeSyntax, characterPrompts],
+  const tutorialWorkbenchInput = useMemo(
+    () => ({
+      sandbox: tutorialOverlay.sandbox,
+      onOpenSettings: handleTutorialOpenSettings,
+    }),
+    [tutorialOverlay.sandbox, handleTutorialOpenSettings],
   );
-  const activeNegativePrompt = useMemo(
-    () => (tutorialActive ? buildCategoryPrompt(activeWorkspace.negative, activeSyntax) : negativePrompt),
-    [tutorialActive, activeWorkspace.negative, activeSyntax, negativePrompt],
-  );
+  const workbenchSession = useWorkbenchSession({
+    mode: tutorialActive ? 'tutorial' : 'live',
+    live: liveWorkbenchInput,
+    tutorial: tutorialWorkbenchInput,
+    onCopy: copy,
+    notify: show,
+    nsfwCheckEnabled: settings.nsfwCheckEnabled,
+    nsfwModel: settings.nsfwModel,
+  });
+  const activeToken = workbenchSession.generation.token;
+  const activeGeneration = workbenchSession.generation.generation;
+  const activeImages = workbenchSession.images.images;
+  const activeGenerating = workbenchSession.images.generating;
   const showWorkbench = tab === 'editor' || tab === 'generate';
 
   return (
@@ -535,7 +597,7 @@ export default function App({ onResetAll }: { onResetAll: () => void }) {
           ))}
         </nav>
         <div className="header-actions" data-occludes>
-          <SeedLock seed={activeGeneration.seed} onClearSeed={tutorialActive ? tutorialSandbox.clearSeed : handleClearSeed} />
+          <SeedLock seed={activeGeneration.seed} onClearSeed={workbenchSession.generation.onClearSeed} />
           <AnlasBalance anlas={anlas} />
           <button
             type="button"
@@ -574,137 +636,14 @@ export default function App({ onResetAll }: { onResetAll: () => void }) {
       />
       <main className="app-main" inert={tabSync.busy || undefined}>
         {/* 編集と生成は、広い画面では左右に並べ、狭い画面ではタブで切り替える（どちらも表示したまま CSS で隠す） */}
-        <div
-          ref={workbenchRef}
-          className={`workbench${split.dragging ? ' is-resizing' : ''}`}
-          data-tab={tab}
-          hidden={!showWorkbench}
-          style={split.style}
-        >
-          <div className="pane pane-editor">
-            <Editor
-              workspace={activeWorkspace}
-              dispatch={activeDispatch}
-              loaded={tutorialActive ? true : loaded}
-              dictionary={activeDictionary}
-              syntax={activeSyntax}
-              onCopy={copy}
-              notify={show}
-              presets={activePresets}
-              onPickPng={tutorialActive ? undefined : promptImport.pickPng}
-              onReadPng={tutorialActive ? undefined : promptImport.openPromptImport}
-              characterNegative={activeCharacterNegative}
-              onCharacterNegativeChange={activeOnCharacterNegativeChange}
-              generation={activeGeneration}
-              settingsReady={tutorialActive ? true : settingsReady}
-              workspaceReady={tutorialActive ? true : loaded}
-              canvasSize={resolveSize(activeGeneration)}
-              shown={tab === 'editor'}
-            />
-          </div>
-          <div
-            className="workbench-splitter"
-            role="separator"
-            aria-orientation="vertical"
-            aria-label="編集エリアと画像エリアの幅を調整"
-            aria-valuemin={Math.round(MIN_GENERATE_RATIO * 100)}
-            aria-valuemax={Math.round(MAX_GENERATE_RATIO * 100)}
-            aria-valuenow={split.ratioPercent}
-            aria-disabled={tutorialActive || undefined}
-            tabIndex={tutorialActive ? -1 : 0}
-            title="ドラッグして幅を変更（ダブルクリックで初期幅に戻す）"
-            onPointerDown={tutorialActive ? undefined : split.onPointerDown}
-            onPointerMove={tutorialActive ? undefined : split.onPointerMove}
-            onPointerUp={tutorialActive ? undefined : split.onPointerUp}
-            onPointerCancel={tutorialActive ? undefined : split.onPointerCancel}
-            onDoubleClick={tutorialActive ? undefined : split.reset}
-            onKeyDown={tutorialActive ? undefined : split.onKeyDown}
-          />
-          <div className="pane pane-generate" onClick={hideDockOnImageClick}>
-            <Gallery
-              images={activeImages}
-              generating={activeGenerating}
-              pendingSize={!tutorialActive && inpaint.activeSession ? { width: inpaint.activeSession.width, height: inpaint.activeSession.height } : resolveSize(activeGeneration)}
-              evictedCount={tutorialActive ? 0 : imageStore.evictedCount}
-              onDismissEviction={tutorialActive ? noop : imageStore.dismissEviction}
-              onRemove={tutorialActive ? tutorialSandbox.removeImage : imageStore.remove}
-              onClear={tutorialActive ? tutorialSandbox.clearImages : imageStore.clear}
-              onUseSeed={tutorialActive ? tutorialSandbox.applySeed : applySeed}
-              onDownloaded={tutorialActive ? tutorialSandbox.markDownloaded : imageStore.markDownloaded}
-              onTogglePin={tutorialActive ? tutorialSandbox.togglePinned : imageStore.togglePinned}
-              onPickPng={tutorialActive ? undefined : promptImport.pickPng}
-              onReadPng={tutorialActive ? undefined : promptImport.openPromptImport}
-              onUseAsReference={tutorialActive ? undefined : handleUseAsReference}
-              nsfwCheckEnabled={settings.nsfwCheckEnabled}
-              nsfwModel={settings.nsfwModel}
-              onInpaint={tutorialActive ? undefined : (img) => { void handleStartInpaintFromImage(img); }}
-              onOpenDisclaimer={tutorialActive ? undefined : openDisclaimer}
-            />
-            {/* プロンプト・生成設定・参照画像ドックと生成バーを 1 つの統合生成コンソールとして結合する */}
-            <div className="generate-console">
-              <GenerateDock
-                collapseSignal={dockCollapse}
-                openTabSignal={dockOpenTab}
-                referenceActive={tutorialActive ? false : referenceImage.activeItems.length > 0}
-                referenceCount={tutorialActive ? 0 : referenceImage.activeItems.length}
-                history={tutorialActive ? TUTORIAL_DISABLED_HISTORY : tagUndo}
-                error={tutorialActive ? null : generator.error}
-                onDismissError={tutorialActive ? noop : generator.dismissError}
-                promptPanel={
-                  <PromptPreview
-                    basePrompt={activeBasePrompt}
-                    characterPrompts={activeCharacterPrompts}
-                    syntax={activeSyntax}
-                    onSyntaxChange={activeOnSyntaxChange}
-                    onCopy={copy}
-                    negativePrompt={activeNegativePrompt}
-                    mode={activeGeneration.mode}
-                    characterNegative={activeCharacterNegative}
-                  />
-                }
-                generatePanel={
-                  <GeneratePanel
-                    generation={activeGeneration}
-                    onGenerationChange={activeUpdateGeneration}
-                    token={activeToken}
-                    onOpenSettings={tutorialActive ? handleTutorialOpenSettings : openSettings}
-                  />
-                }
-                referencePanel={
-                  tutorialActive ? (
-                    <p className="hint">チュートリアル中は精密参照・インペイントの操作は無効です。</p>
-                  ) : (
-                    <ReferencePanel
-                      reference={referenceImage}
-                      inpaint={inpaint}
-                      onStartInpaintFile={(file) => { void handleStartInpaintFromFile(file); }}
-                      onResumeInpaint={() => { void handleResumeInpaint(); }}
-                      onToggleInpaintEnabled={(enabled) => { void handleToggleInpaintEnabled(enabled); }}
-                      onDiscardInpaint={() => { void handleDiscardInpaint(); }}
-                    />
-                  )
-                }
-              />
-              {/* 生成ボタンとサイズは、編集タブでも常に下部に置くバーへ移した */}
-              <GenerateBar
-                generation={activeGeneration}
-                onGenerationChange={activeUpdateGeneration}
-                generator={tutorialActive ? tutorialGenerator : generator}
-                token={activeToken}
-                blocker={tutorialActive ? null : blocker}
-                onGenerate={tutorialActive ? tutorialSandbox.simulateGenerate : startGenerate}
-                anlas={tutorialActive ? undefined : anlas}
-                referenceCount={tutorialActive ? 0 : referenceImage.activeItems.length}
-                activeReferences={tutorialActive ? [] : referenceImage.activeItems}
-                onDisableReference={tutorialActive ? undefined : referenceImage.disableAll}
-                onOpenReferenceTab={tutorialActive ? undefined : openReferenceTab}
-                inpaintSession={tutorialActive ? null : inpaint.activeSession}
-                onResumeInpaint={tutorialActive ? undefined : () => { void handleResumeInpaint(); }}
-                onDisableInpaint={tutorialActive ? undefined : () => inpaint.setEnabled(false)}
-              />
-            </div>
-          </div>
-        </div>
+        <Workbench
+          tab={tab}
+          showWorkbench={showWorkbench}
+          session={workbenchSession}
+          dockCollapseSignal={dockCollapse}
+          dockOpenTabSignal={dockOpenTab}
+          onCollapseDock={collapseDock}
+        />
         {tab === 'dictionary' && (
           <ChunkErrorBoundary>
             <Suspense fallback={<ScreenLoadingFallback />}>
