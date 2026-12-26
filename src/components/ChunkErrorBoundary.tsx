@@ -2,6 +2,7 @@ import { Component, type ReactNode } from 'react';
 
 interface Props {
   children: ReactNode;
+  renderFallback?: (args: { error: Error; retry: () => void; reload: () => void }) => ReactNode;
 }
 
 interface State {
@@ -33,6 +34,9 @@ export class ChunkErrorBoundary extends Component<Props, State> {
   render(): ReactNode {
     const { error } = this.state;
     if (!error) return this.props.children;
+    if (this.props.renderFallback) {
+      return this.props.renderFallback({ error, retry: this.retry, reload: this.reload });
+    }
     return (
       <section className="card" role="alert">
         <p>画面の読み込みに失敗しました。</p>

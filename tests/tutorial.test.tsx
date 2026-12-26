@@ -413,6 +413,7 @@ describe('TutorialOverlay and WebP SampleIllustration', () => {
               <button type="button" data-testid="sim-gen" onClick={overlay.sandbox.simulateGenerate}>
                 sim-gen
               </button>
+              <span data-testid="tutorial-status">{overlay.status}</span>
               <span data-testid="img-count">{overlay.sandbox.images.length}</span>
               <TutorialOverlay
                 step={overlay.step}
@@ -448,6 +449,10 @@ describe('TutorialOverlay and WebP SampleIllustration', () => {
     expect(container.querySelector('.tutorial-neon-bar')).toBeTruthy();
     expect(tabChanges[0]).toBe('editor');
 
+    await vi.waitFor(() => {
+      expect(container.querySelector('[data-testid="tutorial-status"]')?.textContent).toBe('ready');
+    });
+
     // Step 2（タグ追加）へ進み、操作すると Before -> After フィードバックが出る
     clickButton('次へ');
     await act(async () => {
@@ -458,6 +463,7 @@ describe('TutorialOverlay and WebP SampleIllustration', () => {
 
     // 擬似生成でギャラリー画像がメモリ内のみ増加する
     const initialCount = Number(container.querySelector('[data-testid="img-count"]')?.textContent);
+    expect(initialCount).toBe(1);
     await act(async () => {
       container.querySelector<HTMLButtonElement>('[data-testid="sim-gen"]')!.click();
     });

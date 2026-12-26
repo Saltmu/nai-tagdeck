@@ -73,16 +73,21 @@ const findButton = (label: string) =>
 it('shows the welcome dialog for a fresh user without the tutorial', async () => {
   window.history.pushState({}, '', '/');
   await renderApp();
+  await vi.waitFor(() => {
+    const dialog = container.querySelector('.app-dialog');
+    expect(dialog).toBeTruthy();
+    expect(dialog?.textContent).toContain('nai-tagdeck へようこそ');
+  });
   expect(container.querySelector('.tutorial-overlay-root')).toBeNull();
-  const dialog = container.querySelector('.app-dialog');
-  expect(dialog).toBeTruthy();
-  expect(dialog?.textContent).toContain('nai-tagdeck へようこそ');
 });
 
 it('does not block the tutorial overlay with the welcome dialog on ?tutorial=1', async () => {
   window.history.pushState({}, '', '/?tutorial=1');
   await renderApp();
-  await vi.waitFor(() => expect(container.querySelector('.tutorial-overlay-root')).toBeTruthy());
+  await vi.waitFor(() => {
+    expect(container.querySelector('.tutorial-overlay-root')).toBeTruthy();
+    expect(container.querySelector('.tutorial-neon-step-num')).toBeTruthy();
+  });
   expect(container.querySelector('.app-dialog')).toBeNull();
   expect(container.textContent).not.toContain('nai-tagdeck へようこそ');
 });
@@ -101,19 +106,20 @@ it('does not run a real generation from Ctrl/Meta+Enter during the tutorial, but
   })[key as 'workspace' | 'generation'] as never);
   window.history.pushState({}, '', '/?tutorial=1');
   await renderApp();
-  expect(container.querySelector('.tutorial-overlay-root')).toBeTruthy();
+  await vi.waitFor(() => {
+    expect(container.querySelector('.tutorial-overlay-root')).toBeTruthy();
+    expect(container.querySelector('.tutorial-neon-step-num')).toBeTruthy();
+  });
   await act(async () => {
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true }));
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey: true }));
   });
-  await flush();
   expect(requestImages).not.toHaveBeenCalled();
 
   const closeButton = findButton('終了');
   expect(closeButton).toBeTruthy();
   await act(async () => closeButton!.click());
-  await flush();
-  expect(container.querySelector('.tutorial-overlay-root')).toBeNull();
+  await vi.waitFor(() => expect(container.querySelector('.tutorial-overlay-root')).toBeNull());
   await act(async () => {
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true }));
   });
@@ -123,15 +129,20 @@ it('does not run a real generation from Ctrl/Meta+Enter during the tutorial, but
 it('shows the deferred welcome dialog after the tutorial overlay is closed', async () => {
   window.history.pushState({}, '', '/?tutorial=1');
   await renderApp();
+  await vi.waitFor(() => {
+    expect(container.querySelector('.tutorial-overlay-root')).toBeTruthy();
+    expect(container.querySelector('.tutorial-neon-step-num')).toBeTruthy();
+  });
   expect(container.querySelector('.app-dialog')).toBeNull();
   const closeButton = findButton('終了');
   expect(closeButton).toBeTruthy();
   await act(async () => closeButton!.click());
-  await flush();
-  expect(container.querySelector('.tutorial-overlay-root')).toBeNull();
-  const dialog = container.querySelector('.app-dialog');
-  expect(dialog).toBeTruthy();
-  expect(dialog?.textContent).toContain('nai-tagdeck へようこそ');
+  await vi.waitFor(() => {
+    expect(container.querySelector('.tutorial-overlay-root')).toBeNull();
+    const dialog = container.querySelector('.app-dialog');
+    expect(dialog).toBeTruthy();
+    expect(dialog?.textContent).toContain('nai-tagdeck へようこそ');
+  });
 });
 
 it('isolates undo/redo, settings, generation, and DB writes during tutorial and restores production history after close', async () => {
@@ -186,7 +197,10 @@ it('isolates undo/redo, settings, generation, and DB writes during tutorial and 
   const setKVCountBefore = vi.mocked(setKV).mock.calls.length;
   await act(async () => startTutorialBtn!.click());
   await flush();
-  await vi.waitFor(() => expect(container.querySelector('.tutorial-overlay-root')).toBeTruthy());
+  await vi.waitFor(() => {
+    expect(container.querySelector('.tutorial-overlay-root')).toBeTruthy();
+    expect(container.querySelector('.tutorial-neon-step-num')).toBeTruthy();
+  });
 
   // チュートリアル中はヘッダーが inert、Undo/Redo ボタンは無効化される
   expect(container.querySelector('header.app-header')?.hasAttribute('inert')).toBe(true);
@@ -291,7 +305,10 @@ it('keeps keyboard Tab focus inside tutorial overlay and target, and inerts non-
   localStorage.setItem('nai-tagdeck.first-run-complete', '1');
   window.history.pushState({}, '', '/?tutorial=1');
   await renderApp();
-  await vi.waitFor(() => expect(container.querySelector('.tutorial-overlay-root')).toBeTruthy());
+  await vi.waitFor(() => {
+    expect(container.querySelector('.tutorial-overlay-root')).toBeTruthy();
+    expect(container.querySelector('.tutorial-neon-step-num')).toBeTruthy();
+  });
 
   // overview ステップでは Tab がオーバーレイ内だけを循環し、ヘッダーや設定へ抜けない
   const overlay = container.querySelector<HTMLElement>('.tutorial-overlay-root')!;

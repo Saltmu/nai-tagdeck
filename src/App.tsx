@@ -11,6 +11,7 @@ import { ReferencePanel } from './components/ReferencePanel';
 import { SeedLock } from './components/SeedLock';
 import { LatestPreview } from './components/LatestPreview';
 import { ChunkErrorBoundary } from './components/ChunkErrorBoundary';
+import { TutorialOverlayError, TutorialOverlayLoading } from './components/TutorialOverlayFallback';
 import { useDictionary } from './hooks/useDictionary';
 import { useHeaderHeight } from './hooks/useHeaderHeight';
 import { useWorkbenchSplit, MAX_GENERATE_RATIO, MIN_GENERATE_RATIO } from './hooks/useWorkbenchSplit';
@@ -142,17 +143,25 @@ export default function App({ onResetAll }: { onResetAll: () => void }) {
     setTab(next);
   }, []);
   const tutorialOverlay = useTutorialOverlay(selectTab);
-  // ?tutorial=1 で直接オーバーレイ起動できる
+  // ?tutorial=1 で直接オーバーレイ起動できる。初回レンダーから effect 実行前までの間も
+  // 初回案内や本番生成ショートカットが先に走らないよう pending 状態を保持する。
+  const hasTutorialParamRef = useRef<boolean | null>(null);
+  if (hasTutorialParamRef.current === null) {
+    hasTutorialParamRef.current = typeof window !== 'undefined' &&
+      new URLSearchParams(window.location.search).get('tutorial') === '1';
+  }
   const tutorialAutoStartedRef = useRef(false);
+  const tutorialPendingAutoStart = hasTutorialParamRef.current && !tutorialAutoStartedRef.current;
+  const startTutorialOverlay = tutorialOverlay.start;
   useEffect(() => {
     if (tutorialAutoStartedRef.current || typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
     if (params.get('tutorial') === '1') {
       tutorialAutoStartedRef.current = true;
       const scene = (params.get('scene') ?? undefined) as TutorialSceneId | undefined;
-      tutorialOverlay.start({ scene });
+      startTutorialOverlay({ scene });
     }
-  }, [tutorialOverlay]);
+  }, [startTutorialOverlay]);
   useWindowScrollMemory(tab);
   const workbenchRef = useRef<HTMLDivElement>(null);
   const split = useWorkbenchSplit(workbenchRef);
@@ -226,9 +235,8 @@ export default function App({ onResetAll }: { onResetAll: () => void }) {
   );
   const firstRun = useFirstRun({
     ready: firstRunReady,
-    // チュートリアルオーバーレイの上に初回案内ダイアログが重なるとコーチが操作できなくなるため、
-    // オーバーレイ表示中は初回案内を保留し、終了後に自動表示する。
-    suspended: tutorialOverlay.active,
+    // チュートリアルオーバーレイ表示中（読み込み中・失敗時・?tutorial=1 起動待ちを含む）は初回案内を保留し、終了後に自動表示する。
+    suspended: tutorialOverlay.active || tutorialPendingAutoStart,
     hasExistingData,
     dictionary, workspace, dispatch: replaceWithoutHistory, presets, notify: show, onOpenEditor: openEditor,
   });
@@ -403,7 +411,7 @@ export default function App({ onResetAll }: { onResetAll: () => void }) {
     // チュートリアル中は練習用サンドボックスだけを操作させる。実生成の
     // ショートカット（Ctrl/⌘+Enter）と startGenerate の両方を止め、
     // 実 API を叩いて Anlas を消費しないようにする (#228 P1)。
-    shortcutsDisabled: tabSync.busy || inpaint.open || tutorialOverlay.active,
+    shortcutsDisabled: tabSync.busy || inpaint.open || tutorialOverlay.active || tutorialPendingAutoStart,
   });
   const latest = imageStore.images[0];
   const { unseenId, dismiss } = useLatestImageNotice(latest?.id, tab === 'generate');
@@ -791,24 +799,42 @@ export default function App({ onResetAll }: { onResetAll: () => void }) {
       )}
 
       {tutorialOverlay.active && (
-        <ChunkErrorBoundary>
-          <Suspense fallback={null}>
-            <TutorialOverlay
-              step={tutorialOverlay.step}
-              stepIndex={tutorialOverlay.stepIndex}
-              totalSteps={tutorialOverlay.totalSteps}
-              showStepList={tutorialOverlay.showStepList}
-              onToggleStepList={() => tutorialOverlay.setShowStepList((v) => !v)}
-              feedback={tutorialOverlay.feedback}
-              stepCompleted={tutorialOverlay.stepCompleted}
-              onPrev={tutorialOverlay.prevStep}
-              onNext={tutorialOverlay.nextStep}
-              onSelectStep={tutorialOverlay.goToStep}
-              onClose={tutorialOverlay.close}
-              onEditButtonClick={tutorialOverlay.notifyEditOpened}
-            />
-          </Suspense>
-        </ChunkErrorBoundary>
+        tutorialOverlay.status === 'loading' ? (
+          <TutorialOverlayLoading onClose={tutorialOverlay.close} />
+        ) : tutorialOverlay.status === 'error' ? (
+          <TutorialOverlayError
+            message="チュートリアルの練習データを読み込めませんでした。"
+            onRetry={tutorialOverlay.retry}
+            onClose={tutorialOverlay.close}
+          />
+        ) : (
+          <ChunkErrorBoundary
+            renderFallback={({ reload }) => (
+              <TutorialOverlayError
+                message="チュートリアル画面の読み込みに失敗しました。"
+                onReload={reload}
+                onClose={tutorialOverlay.close}
+              />
+            )}
+          >
+            <Suspense fallback={<TutorialOverlayLoading onClose={tutorialOverlay.close} />}>
+              <TutorialOverlay
+                step={tutorialOverlay.step}
+                stepIndex={tutorialOverlay.stepIndex}
+                totalSteps={tutorialOverlay.totalSteps}
+                showStepList={tutorialOverlay.showStepList}
+                onToggleStepList={() => tutorialOverlay.setShowStepList((v) => !v)}
+                feedback={tutorialOverlay.feedback}
+                stepCompleted={tutorialOverlay.stepCompleted}
+                onPrev={tutorialOverlay.prevStep}
+                onNext={tutorialOverlay.nextStep}
+                onSelectStep={tutorialOverlay.goToStep}
+                onClose={tutorialOverlay.close}
+                onEditButtonClick={tutorialOverlay.notifyEditOpened}
+              />
+            </Suspense>
+          </ChunkErrorBoundary>
+        )
       )}
 
       <Toast ref={toastRef} />
