@@ -7,7 +7,7 @@ import type { TutorialSceneId } from '../lib/tutorialLinks';
 import type { CoachFeedback } from '../tutorial/tutorialData';
 import type { SampleIllustrationOptions } from '../tutorial/SampleIllustration';
 import { buildCharacterPrompts, buildPrompt } from '../lib/prompt';
-import { resolveSize, DEFAULT_GENERATION, type GenerationSettings } from '../lib/generation';
+import { normalizeGeneration, resolveSize, DEFAULT_GENERATION, type GenerationSettings } from '../lib/generation';
 import { normalize } from '../lib/tagText';
 import { emptyWorkspace, workspaceReducer, type WorkspaceAction } from '../lib/workspace';
 import type { DictEntry, WeightSyntax, Workspace } from '../types';
@@ -441,7 +441,7 @@ export function useTutorialOverlay(onTabRequest: (tab: 'editor' | 'generate' | '
   }, []);
 
   const applySeed = useCallback((seed: number) => {
-    setGeneration((prev) => ({ ...prev, seed }));
+    setGeneration((prev) => normalizeGeneration({ ...prev, seed }));
   }, []);
 
   const clearSeed = useCallback(() => {
@@ -453,7 +453,7 @@ export function useTutorialOverlay(onTabRequest: (tab: 'editor' | 'generate' | '
   }, []);
 
   const updateGeneration = useCallback((patch: Partial<GenerationSettings>) => {
-    setGeneration((prev) => ({ ...prev, ...patch }));
+    setGeneration((prev) => normalizeGeneration({ ...prev, ...patch }));
   }, []);
 
   return {

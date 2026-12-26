@@ -4,6 +4,7 @@ import {
   type TutorialOverlayStep,
 } from '../hooks/useTutorialOverlay';
 import type { CoachFeedback } from '../tutorial/tutorialData';
+import { isImeComposing } from '../lib/browser';
 
 interface Props {
   step: TutorialOverlayStep;
@@ -264,7 +265,7 @@ export function TutorialOverlay({
   // Escape は内側メニュー等が先に消費できるよう bubble フェーズで扱う。
   useEffect(() => {
     const onTabKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== 'Tab') return;
+      if (e.key !== 'Tab' || isImeComposing(e)) return;
       // 確認ダイアログ等のネイティブモーダル表示中は、ダイアログ自身の Tab 操作を妨げない
       if (document.querySelector('dialog[open]')) return;
       const allowed = getAllowedFocusables(overlayRootRef.current, step);
@@ -284,7 +285,7 @@ export function TutorialOverlay({
       }
     };
     const onEscapeKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      if (e.key !== 'Escape' || e.defaultPrevented || isImeComposing(e)) return;
       if (document.querySelector('dialog[open]')) return;
       e.preventDefault();
       onClose();

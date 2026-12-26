@@ -362,6 +362,17 @@ it('keeps keyboard Tab focus inside tutorial overlay and target, and inerts non-
     expect(overlay.contains(active) || tokenSection.contains(active)).toBe(true);
   }
 
+  // 日本語 IME 変換中は Tab / Escape を横取りせず変換操作を維持する
+  const imeTabEv = new KeyboardEvent('keydown', { key: 'Tab', isComposing: true, bubbles: true, cancelable: true });
+  const imeEscEv = new KeyboardEvent('keydown', { key: 'Escape', isComposing: true, bubbles: true, cancelable: true });
+  await act(async () => {
+    window.dispatchEvent(imeTabEv);
+    window.dispatchEvent(imeEscEv);
+  });
+  expect(imeTabEv.defaultPrevented).toBe(false);
+  expect(imeEscEv.defaultPrevented).toBe(false);
+  expect(container.querySelector('.tutorial-overlay-root')).toBeTruthy();
+
   // ネイティブのモーダル確認ダイアログが開いている間は Tab / Escape を横取りしない
   const modal = document.createElement('dialog');
   modal.setAttribute('open', '');
