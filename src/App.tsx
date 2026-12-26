@@ -63,6 +63,16 @@ function ScreenLoadingFallback() {
 
 type Tab = 'editor' | 'generate' | 'dictionary' | 'settings';
 
+const noop = () => {};
+const noopAsync = async () => {};
+const TUTORIAL_DISABLED_HISTORY = {
+  canUndo: false,
+  canRedo: false,
+  undo: noop,
+  redo: noop,
+  status: '',
+};
+
 const PRIMARY_TABS: Array<{ key: 'editor' | 'generate'; label: string; icon: ReactNode }> = [
   { key: 'editor', label: '編集', icon: <EditIcon /> },
   { key: 'generate', label: '画像', icon: <SparkleIcon /> },
@@ -192,7 +202,7 @@ export default function App({ onResetAll }: { onResetAll: () => void }) {
   const tagUndo = useTagUndo(workspace, rawDispatch, {
     activeId: presets.activeId,
     setActiveId: presets.setActiveId,
-  }, extrasSync, tabSync.busy);
+  }, extrasSync, tabSync.busy || tutorialOverlay.active);
   discardHistoryRef.current = tagUndo.discardHistory;
   const dispatch = tagUndo.dispatch;
   // 辞書・プリセット・設定と同時に置き換える経路。履歴は描画を待たずに捨てる。
@@ -439,32 +449,50 @@ export default function App({ onResetAll }: { onResetAll: () => void }) {
   useHeaderHeight(headerRef);
 
   const tutorialActive = tutorialOverlay.active;
-  const activeWorkspace = tutorialActive ? tutorialOverlay.sandbox.workspace : workspace;
-  const activeDispatch = tutorialActive ? tutorialOverlay.sandbox.dispatch : dispatch;
-  const activeDictionary = tutorialActive ? tutorialOverlay.sandbox.dictionary : dictionary;
-  const activePresets = tutorialActive ? tutorialOverlay.sandbox.presets : presets;
-  const activeToken = tutorialActive ? tutorialOverlay.sandbox.token : token;
-  const activeGeneration = tutorialActive ? tutorialOverlay.sandbox.generation : generation;
-  const activeUpdateGeneration = tutorialActive ? tutorialOverlay.sandbox.updateGeneration : updateGeneration;
-  const activeImages = tutorialActive ? tutorialOverlay.sandbox.images : imageStore.images;
-  const activeGenerating = tutorialActive ? tutorialOverlay.sandbox.generating : generator.generating;
+  const tutorialSandbox = tutorialOverlay.sandbox;
+  const activeWorkspace = tutorialActive ? tutorialSandbox.workspace : workspace;
+  const activeDispatch = tutorialActive ? tutorialSandbox.dispatch : dispatch;
+  const activeDictionary = tutorialActive ? tutorialSandbox.dictionary : dictionary;
+  const activePresets = tutorialActive ? tutorialSandbox.presets : presets;
+  const activeToken = tutorialActive ? tutorialSandbox.token : token;
+  const activeGeneration = tutorialActive ? tutorialSandbox.generation : generation;
+  const activeUpdateGeneration = tutorialActive ? tutorialSandbox.updateGeneration : updateGeneration;
+  const activeSyntax = tutorialActive ? tutorialSandbox.syntax : settings.weightSyntax;
+  const activeOnSyntaxChange = tutorialActive ? tutorialSandbox.setSyntax : handleSyntaxChange;
+  const activeCharacterNegative = tutorialActive ? tutorialSandbox.characterNegative : settings.characterNegativePrompt;
+  const activeOnCharacterNegativeChange = tutorialActive ? tutorialSandbox.setCharacterNegative : handleCharacterNegativeChange;
+  const activeImages = tutorialActive ? tutorialSandbox.images : imageStore.images;
+  const activeGenerating = tutorialActive ? tutorialSandbox.generating : generator.generating;
+  const tutorialGenerator = useMemo(
+    () => ({
+      ...generator,
+      generating: tutorialSandbox.generating,
+      error: null,
+      cancel: tutorialSandbox.cancelGenerate,
+      dismissError: noop,
+    }),
+    [generator, tutorialSandbox.generating, tutorialSandbox.cancelGenerate],
+  );
+  const handleTutorialOpenSettings = useCallback(() => {
+    tutorialOverlay.goToStep(7);
+  }, [tutorialOverlay.goToStep]);
   const activeBasePrompt = useMemo(
-    () => (tutorialActive ? buildPrompt(activeWorkspace.base, settings.weightSyntax) : basePrompt),
-    [tutorialActive, activeWorkspace.base, settings.weightSyntax, basePrompt],
+    () => (tutorialActive ? buildPrompt(activeWorkspace.base, activeSyntax) : basePrompt),
+    [tutorialActive, activeWorkspace.base, activeSyntax, basePrompt],
   );
   const activeCharacterPrompts = useMemo(
-    () => (tutorialActive ? buildCharacterPrompts(activeWorkspace.characters, settings.weightSyntax) : characterPrompts),
-    [tutorialActive, activeWorkspace.characters, settings.weightSyntax, characterPrompts],
+    () => (tutorialActive ? buildCharacterPrompts(activeWorkspace.characters, activeSyntax) : characterPrompts),
+    [tutorialActive, activeWorkspace.characters, activeSyntax, characterPrompts],
   );
   const activeNegativePrompt = useMemo(
-    () => (tutorialActive ? buildCategoryPrompt(activeWorkspace.negative, settings.weightSyntax) : negativePrompt),
-    [tutorialActive, activeWorkspace.negative, settings.weightSyntax, negativePrompt],
+    () => (tutorialActive ? buildCategoryPrompt(activeWorkspace.negative, activeSyntax) : negativePrompt),
+    [tutorialActive, activeWorkspace.negative, activeSyntax, negativePrompt],
   );
   const showWorkbench = tab === 'editor' || tab === 'generate';
 
   return (
     <div className="app">
-      <header ref={headerRef} className="app-header" data-occludes inert={tabSync.busy || undefined}>
+      <header ref={headerRef} className="app-header" data-occludes inert={tabSync.busy || tutorialActive || undefined}>
         <h1 className="app-title" aria-label="nai-tagdeck">
           <BrandIcon className="brand-icon" width={24} height={24} />
           <BrandWordmark className="brand-wordmark" width={108} height={24} />
@@ -482,15 +510,15 @@ export default function App({ onResetAll }: { onResetAll: () => void }) {
               {t.icon}
               <span className="tab-label">{t.label}</span>
               {t.key === 'generate' &&
-                (generator.generating ? (
+                (activeGenerating ? (
                   <>
                     <span className="spinner spinner-small" aria-hidden="true" />
                     <span className="visually-hidden">（生成中）</span>
                   </>
                 ) : (
-                  imageStore.images.length > 0 && (
+                  activeImages.length > 0 && (
                     <span className="tab-count">
-                      {imageStore.images.length}
+                      {activeImages.length}
                       <span className="visually-hidden">枚</span>
                     </span>
                   )
@@ -499,7 +527,7 @@ export default function App({ onResetAll }: { onResetAll: () => void }) {
           ))}
         </nav>
         <div className="header-actions" data-occludes>
-          <SeedLock seed={generation.seed} onClearSeed={handleClearSeed} />
+          <SeedLock seed={activeGeneration.seed} onClearSeed={tutorialActive ? tutorialSandbox.clearSeed : handleClearSeed} />
           <AnlasBalance anlas={anlas} />
           <button
             type="button"
@@ -551,14 +579,14 @@ export default function App({ onResetAll }: { onResetAll: () => void }) {
               dispatch={activeDispatch}
               loaded={tutorialActive ? true : loaded}
               dictionary={activeDictionary}
-              syntax={settings.weightSyntax}
+              syntax={activeSyntax}
               onCopy={copy}
               notify={show}
               presets={activePresets}
-              onPickPng={promptImport.pickPng}
-              onReadPng={promptImport.openPromptImport}
-              characterNegative={settings.characterNegativePrompt}
-              onCharacterNegativeChange={handleCharacterNegativeChange}
+              onPickPng={tutorialActive ? undefined : promptImport.pickPng}
+              onReadPng={tutorialActive ? undefined : promptImport.openPromptImport}
+              characterNegative={activeCharacterNegative}
+              onCharacterNegativeChange={activeOnCharacterNegativeChange}
               generation={activeGeneration}
               settingsReady={tutorialActive ? true : settingsReady}
               workspaceReady={tutorialActive ? true : loaded}
@@ -574,92 +602,97 @@ export default function App({ onResetAll }: { onResetAll: () => void }) {
             aria-valuemin={Math.round(MIN_GENERATE_RATIO * 100)}
             aria-valuemax={Math.round(MAX_GENERATE_RATIO * 100)}
             aria-valuenow={split.ratioPercent}
-            tabIndex={0}
+            aria-disabled={tutorialActive || undefined}
+            tabIndex={tutorialActive ? -1 : 0}
             title="ドラッグして幅を変更（ダブルクリックで初期幅に戻す）"
-            onPointerDown={split.onPointerDown}
-            onPointerMove={split.onPointerMove}
-            onPointerUp={split.onPointerUp}
-            onPointerCancel={split.onPointerCancel}
-            onDoubleClick={split.reset}
-            onKeyDown={split.onKeyDown}
+            onPointerDown={tutorialActive ? undefined : split.onPointerDown}
+            onPointerMove={tutorialActive ? undefined : split.onPointerMove}
+            onPointerUp={tutorialActive ? undefined : split.onPointerUp}
+            onPointerCancel={tutorialActive ? undefined : split.onPointerCancel}
+            onDoubleClick={tutorialActive ? undefined : split.reset}
+            onKeyDown={tutorialActive ? undefined : split.onKeyDown}
           />
           <div className="pane pane-generate" onClick={hideDockOnImageClick}>
             <Gallery
               images={activeImages}
               generating={activeGenerating}
-              pendingSize={inpaint.activeSession ? { width: inpaint.activeSession.width, height: inpaint.activeSession.height } : resolveSize(activeGeneration)}
+              pendingSize={!tutorialActive && inpaint.activeSession ? { width: inpaint.activeSession.width, height: inpaint.activeSession.height } : resolveSize(activeGeneration)}
               evictedCount={tutorialActive ? 0 : imageStore.evictedCount}
-              onDismissEviction={imageStore.dismissEviction}
-              onRemove={tutorialActive ? tutorialOverlay.sandbox.removeImage : imageStore.remove}
-              onClear={tutorialActive ? tutorialOverlay.sandbox.clearImages : imageStore.clear}
-              onUseSeed={applySeed}
-              onDownloaded={tutorialActive ? tutorialOverlay.sandbox.markDownloaded : imageStore.markDownloaded}
-              onTogglePin={tutorialActive ? tutorialOverlay.sandbox.togglePinned : imageStore.togglePinned}
-              onPickPng={promptImport.pickPng}
-              onReadPng={promptImport.openPromptImport}
-              onUseAsReference={handleUseAsReference}
+              onDismissEviction={tutorialActive ? noop : imageStore.dismissEviction}
+              onRemove={tutorialActive ? tutorialSandbox.removeImage : imageStore.remove}
+              onClear={tutorialActive ? tutorialSandbox.clearImages : imageStore.clear}
+              onUseSeed={tutorialActive ? tutorialSandbox.applySeed : applySeed}
+              onDownloaded={tutorialActive ? tutorialSandbox.markDownloaded : imageStore.markDownloaded}
+              onTogglePin={tutorialActive ? tutorialSandbox.togglePinned : imageStore.togglePinned}
+              onPickPng={tutorialActive ? undefined : promptImport.pickPng}
+              onReadPng={tutorialActive ? undefined : promptImport.openPromptImport}
+              onUseAsReference={tutorialActive ? undefined : handleUseAsReference}
               nsfwCheckEnabled={settings.nsfwCheckEnabled}
               nsfwModel={settings.nsfwModel}
-              onInpaint={(img) => { void handleStartInpaintFromImage(img); }}
-              onOpenDisclaimer={openDisclaimer}
+              onInpaint={tutorialActive ? undefined : (img) => { void handleStartInpaintFromImage(img); }}
+              onOpenDisclaimer={tutorialActive ? undefined : openDisclaimer}
             />
             {/* プロンプト・生成設定・参照画像ドックと生成バーを 1 つの統合生成コンソールとして結合する */}
             <div className="generate-console">
               <GenerateDock
                 collapseSignal={dockCollapse}
                 openTabSignal={dockOpenTab}
-                referenceActive={referenceImage.activeItems.length > 0}
-                referenceCount={referenceImage.activeItems.length}
-                history={tagUndo}
-                error={generator.error}
-                onDismissError={generator.dismissError}
+                referenceActive={tutorialActive ? false : referenceImage.activeItems.length > 0}
+                referenceCount={tutorialActive ? 0 : referenceImage.activeItems.length}
+                history={tutorialActive ? TUTORIAL_DISABLED_HISTORY : tagUndo}
+                error={tutorialActive ? null : generator.error}
+                onDismissError={tutorialActive ? noop : generator.dismissError}
                 promptPanel={
                   <PromptPreview
                     basePrompt={activeBasePrompt}
                     characterPrompts={activeCharacterPrompts}
-                    syntax={settings.weightSyntax}
-                    onSyntaxChange={handleSyntaxChange}
+                    syntax={activeSyntax}
+                    onSyntaxChange={activeOnSyntaxChange}
                     onCopy={copy}
                     negativePrompt={activeNegativePrompt}
                     mode={activeGeneration.mode}
-                    characterNegative={settings.characterNegativePrompt}
+                    characterNegative={activeCharacterNegative}
                   />
                 }
                 generatePanel={
                   <GeneratePanel
-                    generation={generation}
-                    onGenerationChange={updateGeneration}
-                    token={token}
-                    onOpenSettings={openSettings}
+                    generation={activeGeneration}
+                    onGenerationChange={activeUpdateGeneration}
+                    token={activeToken}
+                    onOpenSettings={tutorialActive ? handleTutorialOpenSettings : openSettings}
                   />
                 }
                 referencePanel={
-                  <ReferencePanel
-                    reference={referenceImage}
-                    inpaint={inpaint}
-                    onStartInpaintFile={(file) => { void handleStartInpaintFromFile(file); }}
-                    onResumeInpaint={() => { void handleResumeInpaint(); }}
-                    onToggleInpaintEnabled={(enabled) => { void handleToggleInpaintEnabled(enabled); }}
-                    onDiscardInpaint={() => { void handleDiscardInpaint(); }}
-                  />
+                  tutorialActive ? (
+                    <p className="hint">チュートリアル中は精密参照・インペイントの操作は無効です。</p>
+                  ) : (
+                    <ReferencePanel
+                      reference={referenceImage}
+                      inpaint={inpaint}
+                      onStartInpaintFile={(file) => { void handleStartInpaintFromFile(file); }}
+                      onResumeInpaint={() => { void handleResumeInpaint(); }}
+                      onToggleInpaintEnabled={(enabled) => { void handleToggleInpaintEnabled(enabled); }}
+                      onDiscardInpaint={() => { void handleDiscardInpaint(); }}
+                    />
+                  )
                 }
               />
               {/* 生成ボタンとサイズは、編集タブでも常に下部に置くバーへ移した */}
               <GenerateBar
                 generation={activeGeneration}
                 onGenerationChange={activeUpdateGeneration}
-                generator={tutorialActive ? { ...generator, generating: activeGenerating, error: null } : generator}
+                generator={tutorialActive ? tutorialGenerator : generator}
                 token={activeToken}
                 blocker={tutorialActive ? null : blocker}
-                onGenerate={tutorialActive ? tutorialOverlay.sandbox.simulateGenerate : startGenerate}
-                anlas={anlas}
-                referenceCount={referenceImage.activeItems.length}
-                activeReferences={referenceImage.activeItems}
-                onDisableReference={referenceImage.disableAll}
-                onOpenReferenceTab={openReferenceTab}
-                inpaintSession={inpaint.activeSession}
-                onResumeInpaint={() => { void handleResumeInpaint(); }}
-                onDisableInpaint={() => inpaint.setEnabled(false)}
+                onGenerate={tutorialActive ? tutorialSandbox.simulateGenerate : startGenerate}
+                anlas={tutorialActive ? undefined : anlas}
+                referenceCount={tutorialActive ? 0 : referenceImage.activeItems.length}
+                activeReferences={tutorialActive ? [] : referenceImage.activeItems}
+                onDisableReference={tutorialActive ? undefined : referenceImage.disableAll}
+                onOpenReferenceTab={tutorialActive ? undefined : openReferenceTab}
+                inpaintSession={tutorialActive ? null : inpaint.activeSession}
+                onResumeInpaint={tutorialActive ? undefined : () => { void handleResumeInpaint(); }}
+                onDisableInpaint={tutorialActive ? undefined : () => inpaint.setEnabled(false)}
               />
             </div>
           </div>
@@ -682,26 +715,27 @@ export default function App({ onResetAll }: { onResetAll: () => void }) {
             <Suspense fallback={<ScreenLoadingFallback />}>
               <SettingsView
                 token={activeToken}
-                anlas={anlas}
+                anlas={tutorialActive ? undefined : anlas}
                 notify={show}
                 theme={settings.theme}
-                onThemeChange={handleThemeChange}
+                onThemeChange={tutorialActive ? noop : handleThemeChange}
                 nsfwCheckEnabled={settings.nsfwCheckEnabled}
-                onNsfwCheckEnabledChange={handleNsfwCheckEnabledChange}
+                onNsfwCheckEnabledChange={tutorialActive ? noop : handleNsfwCheckEnabledChange}
                 nsfwModel={settings.nsfwModel}
-                onNsfwModelChange={handleNsfwModelChange}
+                onNsfwModelChange={tutorialActive ? noop : handleNsfwModelChange}
                 getBackup={getBackup}
-                onImportBackup={importBackup}
-                onResetAll={onResetAll}
-                onShowFirstRun={firstRun.showGuide}
-                firstRunDisabled={!firstRunReady || firstRun.busy}
-                backupImportDisabled={!storesLoaded || tabSync.bridge.locked}
+                onImportBackup={tutorialActive ? noopAsync : importBackup}
+                onResetAll={tutorialActive ? noop : onResetAll}
+                onShowFirstRun={tutorialActive ? noop : firstRun.showGuide}
+                firstRunDisabled={tutorialActive || !firstRunReady || firstRun.busy}
+                backupImportDisabled={tutorialActive || !storesLoaded || tabSync.bridge.locked}
                 reloadCount={tabSync.reloadCount}
-                onOpenDictionary={openDictionary}
+                onOpenDictionary={tutorialActive ? undefined : openDictionary}
                 dictionaryCount={dictionary.entries.length}
-                scrollToDisclaimer={disclaimerScrollPending}
-                onDisclaimerScrolled={consumeDisclaimerScroll}
-                onStartTutorial={tutorialOverlay.start}
+                scrollToDisclaimer={tutorialActive ? false : disclaimerScrollPending}
+                onDisclaimerScrolled={tutorialActive ? noop : consumeDisclaimerScroll}
+                onStartTutorial={tutorialActive ? undefined : tutorialOverlay.start}
+                tutorialMode={tutorialActive}
               />
             </Suspense>
           </ChunkErrorBoundary>

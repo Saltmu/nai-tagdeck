@@ -28,7 +28,7 @@ interface Props {
   onDownloaded: (id: string) => void;
   onTogglePin: (id: string) => void;
   onPickPng?: () => void;
-  onReadPng: (source: PromptSource) => void;
+  onReadPng?: (source: PromptSource) => void;
   onUseAsReference?: (image: GeneratedImage) => void;
   onInpaint?: (image: GeneratedImage) => void;
   onOpenDisclaimer?: () => void;
@@ -188,7 +188,7 @@ export function Gallery({
     setComparePair(null);
     setSelectedIds([]);
     setCompareMode(false);
-    onReadPng({ blob, name, fallbackImage });
+    onReadPng?.({ blob, name, fallbackImage });
   };
 
   const toggleCompareMode = () => {
