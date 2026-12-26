@@ -48,6 +48,25 @@
   min-width: 0;
 }
 
+@media (max-width: 560px) {
+  .editor-tabs-bar {
+    flex-wrap: wrap;
+    row-gap: 0.25rem;
+    padding-bottom: 0.25rem;
+  }
+
+  .editor-tabs-scroll {
+    flex: 1 1 100%;
+  }
+
+  .editor-tabs-bar > .tag-list-actions {
+    width: 100%;
+    justify-content: flex-end;
+    padding-top: 0.2rem;
+    border-top: 1px solid var(--border-subtle);
+  }
+}
+
 .editor-tabs-scroll {
   display: flex;
   flex: 1 1 auto;

@@ -805,5 +805,72 @@ describe('カテゴリ集約と集約カード内操作', () => {
     const saveBtn = container.querySelector<HTMLButtonElement>('button[aria-label="保存"]')!;
     await act(async () => saveBtn.click());
     expect(latest.base.unclassified.map((t) => t.id)).toEqual(['q1']);
+
+    // 既登録 style タグ（quality 側へ並べ替え済み）を「未分類」へ移動＋辞書更新しても既存カテゴリ style を保持する
+    const saved: DictEntry[] = [];
+    const entries: DictEntry[] = [
+      { id: 'd-st', tag: 'watercolor', category: 'style', alias: '水彩', default_weight: 1, sort_order: 0, updated_at: '' },
+    ];
+    const wsUncl: Workspace = emptyWorkspace();
+    wsUncl.base.quality = [makeTag('q-st', 'watercolor'), makeTag('q-new', 'brand new tag')];
+    function UnclDictHarness() {
+      const [ws, dispatch] = useReducer(workspaceReducer, wsUncl);
+      const { upsertFromEditor } = useTagRegistration({
+        entries,
+        save: async (entry) => {
+          saved.push(entry);
+        },
+        notify: vi.fn(),
+      });
+      const group = BASE_CATEGORY_GROUPS[0]!;
+      return (
+        <DialogProvider>
+          <CategorySection
+            target={BASE}
+            category={group.id}
+            title={group.label}
+            tags={ws.base[group.id]}
+            groupCategories={group.categories}
+            tagsByCategory={ws.base}
+            defaultInsertCategory={group.defaultCategory}
+            dispatch={dispatch}
+            entries={entries}
+            syntax="numeric"
+            isKnown={(t) => t === 'watercolor'}
+            onCopy={vi.fn()}
+            notify={vi.fn()}
+            onSaveDictionary={upsertFromEditor}
+          />
+        </DialogProvider>
+      );
+    }
+    await act(async () => root.render(<UnclDictHarness />));
+    // 既登録 watercolor を未分類へ移動＋辞書チェック ON → style を維持
+    await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="watercolor を編集"]')!.click());
+    const sel1 = container.querySelector<HTMLSelectElement>('select.tag-edit-move')!;
+    const uncl1 = [...sel1.options].find((o) => o.textContent === '未分類')!;
+    await act(async () => {
+      sel1.value = uncl1.value;
+      sel1.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    const chk1 = container.querySelector<HTMLInputElement>('.tag-edit-dict-check input[type="checkbox"]')!;
+    await act(async () => chk1.click());
+    expect(container.querySelector('.tag-edit-move-note')?.textContent).toContain('登録済みのカテゴリを保ったまま');
+    await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="保存"]')!.click());
+    expect(saved[0]!.category).toBe('style');
+
+    // 未登録 brand new tag を未分類へ移動＋辞書チェック ON → 案内どおり subject で登録
+    await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="brand new tag を編集"]')!.click());
+    const sel2 = container.querySelector<HTMLSelectElement>('select.tag-edit-move')!;
+    const uncl2 = [...sel2.options].find((o) => o.textContent === '未分類')!;
+    await act(async () => {
+      sel2.value = uncl2.value;
+      sel2.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    const chk2 = container.querySelector<HTMLInputElement>('.tag-edit-dict-check input[type="checkbox"]')!;
+    await act(async () => chk2.click());
+    expect(container.querySelector('.tag-edit-move-note')?.textContent).toContain('「被写体」に登録されます');
+    await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="保存"]')!.click());
+    expect(saved[1]!.category).toBe('subject');
   });
 });

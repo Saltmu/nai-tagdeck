@@ -75,10 +75,16 @@ export function TagRowEditor({
     : undefined;
 
   const targetCategoryForDict: CategoryKey = hasMoveTargets
-    ? (selectedMove && selectedMove.category !== 'unclassified'
-        ? selectedMove.category
+    ? (selectedMove
+        ? selectedMove.category === 'unclassified'
+          ? 'subject'
+          : selectedMove.category
         : defaultDictCategory(currentCategory))
     : fallbackDictCategory;
+
+  const hasExplicitDictCategory = hasMoveTargets
+    ? Boolean(selectedMove && selectedMove.category !== 'unclassified')
+    : currentCategory !== 'negative' && fallbackDictCategory !== defaultDictCategory(currentCategory);
 
   const isStayingUnclassifiedForDict =
     saveToDict &&
@@ -86,7 +92,7 @@ export function TagRowEditor({
     hasMoveTargets &&
     ((!selectedMove && currentCategory === 'unclassified') || selectedMove?.category === 'unclassified');
   const willPreserveExistingDictCategory =
-    Boolean(isKnown) && !selectedMove && normalize(draft) === normalize(tag.tag);
+    Boolean(isKnown) && !hasExplicitDictCategory && normalize(draft) === normalize(tag.tag);
 
   const commit = async () => {
     if (saving) return;
@@ -96,15 +102,12 @@ export function TagRowEditor({
 
     if (saveToDict && onSaveDictionary) {
       setSaving(true);
-      const hasExplicitCategoryChange = hasMoveTargets
-        ? Boolean(selectedMove)
-        : currentCategory !== 'negative' && fallbackDictCategory !== defaultDictCategory(currentCategory);
       const dictErr = await onSaveDictionary({
         tag: draft.trim(),
         alias: aliasDraft.trim(),
         category: targetCategoryForDict,
         default_weight: tag.weight,
-        ...(hasExplicitCategoryChange ? {} : { preserveExistingCategory: true }),
+        ...(hasExplicitDictCategory ? {} : { preserveExistingCategory: true }),
       });
       setSaving(false);
       if (dictErr) {
