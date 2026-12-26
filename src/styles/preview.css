@@ -1,10 +1,10 @@
-/* ---- preview list ---- */
+/* ---- preview list (Precision Studio) ---- */
 .preview-list {
   margin: 0;
 }
 
 .preview-item + .preview-item {
-  margin-top: 0.6rem;
+  margin-top: 0.65rem;
 }
 
 .preview-item dt {
@@ -12,7 +12,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 0.35rem 0.5rem;
-  margin-top: 0.6rem;
+  margin-top: 0.5rem;
   color: var(--muted);
   font-size: var(--text-caption);
   font-weight: 600;
@@ -26,11 +26,13 @@
 }
 
 .preview-metrics.is-warning {
-  color: var(--weighted);
+  color: var(--status-weight);
+  font-weight: 600;
 }
 
 .preview-item dt > .btn {
   flex: 0 0 auto;
+  margin-inline-start: auto;
 }
 
 .preview-item dd {
@@ -40,4 +42,3 @@
 .preview-item .preview-text {
   margin-top: 0.3rem;
 }
-

@@ -73,6 +73,9 @@
   --scrim-bg-hover: rgb(16 18 26 / 0.84);
   --scrim-border: rgb(255 255 255 / 0.18);
   --scrim-text: #ffffff;
+  --scrim-done-bg: rgb(16 58 34 / 0.82);
+  --scrim-done-bg-hover: rgb(16 74 44 / 0.92);
+  --scrim-done-border: rgb(74 222 128 / 0.45);
   --overlay-text: #151923;
   --overlay-bg: #ffffff;
   --overlay-bg-hover: #eef0f4;

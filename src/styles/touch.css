@@ -67,7 +67,9 @@
   .mode-btn,
   .size-option,
   .reference-type-btn,
-  .segmented-item {
+  .segmented-item,
+  .gallery-filter-btn,
+  .gallery-compare-toggle {
     min-height: 44px;
   }
 

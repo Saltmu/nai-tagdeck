@@ -1,35 +1,43 @@
-/* ---- 生成フッター: サイズのピクトグラム ---- */
+/* ---- 生成コンソール: Precision Studio Segmented サイズピッカー ---- */
 .size-toggle {
-  display: flex;
+  display: inline-flex;
   flex: none;
+  gap: 2px;
   padding: 2px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
-  background: var(--surface-2);
+  background: var(--surface-sunken);
 }
 
 .size-btn {
   display: grid;
   place-items: center;
-  width: 32px;
+  width: 34px;
   height: 40px;
   padding: 0;
-  border: 0;
+  border: 1px solid transparent;
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--muted);
   cursor: pointer;
   touch-action: manipulation;
+  transition:
+    background-color var(--motion-fast),
+    border-color var(--motion-fast),
+    color var(--motion-fast),
+    box-shadow var(--motion-fast);
 }
 
-.size-btn:hover {
+.size-btn:hover:not([aria-checked='true']) {
+  background: var(--surface-hover);
   color: var(--text);
 }
 
 .size-btn[aria-checked='true'] {
-  border: 1px solid var(--accent);
-  background: var(--accent-soft);
+  border-color: var(--border-subtle);
+  background: var(--surface-raised);
   color: var(--accent);
+  box-shadow: var(--shadow-card);
 }
 
 /* 極小画面で生成フッターのボタン群が溢れないようサイズボタン幅を詰める */

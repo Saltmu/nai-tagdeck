@@ -1,7 +1,7 @@
 /* ---- inpaint: マスクエディターモーダル & 参照パネル内セクション ---- */
 .inpaint-panel-section {
   padding-top: 0.75rem;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--border-subtle);
 }
 
 .inpaint-exclusion-note,
@@ -11,10 +11,16 @@
 
 .inpaint-session-card {
   display: grid;
-  gap: 0.5rem;
+  gap: 0.6rem;
+  padding: 0.7rem;
+  border: 1px solid var(--status-info-border);
+  border-radius: var(--radius-md);
+  background: var(--surface-default);
+  box-shadow: var(--shadow-card);
 }
 
 .inpaint-session-card.is-disabled {
+  border-color: var(--border-subtle);
   opacity: 0.72;
 }
 
@@ -24,8 +30,8 @@
   flex: none;
   object-fit: contain;
   border-radius: var(--radius-sm);
-  border: 1px solid var(--border);
-  background: var(--surface);
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-default);
 }
 
 .inpaint-dialog {

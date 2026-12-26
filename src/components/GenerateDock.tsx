@@ -139,7 +139,7 @@ export function GenerateDock({
       const target = e.target as Element | null;
       if (!target) return;
       if (dockRef.current?.contains(target)) return;
-      if (target.closest('.generate-bar, .viewer, .inpaint-dialog, .app-dialog, .thumb-menu-wrap')) return;
+      if (target.closest('.generate-console, .generate-bar, .viewer, .inpaint-dialog, .app-dialog, .thumb-menu-wrap')) return;
       e.preventDefault();
       e.stopPropagation();
       swallowCleanupRef.current?.();
