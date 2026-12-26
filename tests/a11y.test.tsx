@@ -692,4 +692,68 @@ describe('SettingsView appearance theme picker', () => {
     expect(radios.find((r) => r.value === 'dark')?.checked).toBe(true);
     expect(radios.find((r) => r.value === 'system')?.checked).toBe(false);
   });
+
+  it('renders Settings section TOC links matching existing section anchors and conditional entries', async () => {
+    const baseProps = {
+      token: { token: null, storage: 'local' as const, save: () => true, clear: () => {} },
+      notify: () => {},
+      theme: 'system' as const,
+      onThemeChange: () => {},
+      getBackup: () => ({
+        dictionary: [],
+        presets: [],
+        workspace: emptyWorkspace(),
+        settings: DEFAULT_SETTINGS,
+        generation: DEFAULT_GENERATION,
+      }),
+      onImportBackup: async () => {},
+      onResetAll: () => {},
+      onShowFirstRun: () => {},
+      firstRunDisabled: false,
+    };
+
+    await act(async () => root.render(<DialogProvider><SettingsView {...baseProps} /></DialogProvider>));
+    const nav = container.querySelector('nav.settings-toc[aria-label="設定セクション"]');
+    expect(nav).not.toBeNull();
+    const initialLinks = [...nav!.querySelectorAll<HTMLAnchorElement>('a.settings-toc-link')];
+    expect(initialLinks.map((a) => a.textContent)).not.toContain('V5 利用枠');
+    expect(initialLinks.map((a) => a.textContent)).not.toContain('タグ辞書');
+    for (const link of initialLinks) {
+      const targetId = link.getAttribute('href')?.replace(/^#/, '');
+      expect(targetId && container.querySelector(`#${targetId}`), `${link.getAttribute('href')} の対象セクションがありません`).not.toBeNull();
+    }
+
+    await act(async () =>
+      root.render(
+        <DialogProvider>
+          <SettingsView
+            {...baseProps}
+            onOpenDictionary={() => {}}
+            dictionaryCount={42}
+            anlas={{
+              status: 'ready',
+              loading: false,
+              error: null,
+              refresh: () => {},
+              subscription: {
+                tier: 3,
+                fixedTrainingStepsLeft: 10000,
+                purchasedTrainingSteps: 0,
+                totalAnlas: 10000,
+                expiresAt: null,
+                usage: { percent: 80, isNegative: false, timeUntilNextPercent: null },
+              },
+            }}
+          />
+        </DialogProvider>,
+      ),
+    );
+    const fullLinks = [...container.querySelectorAll<HTMLAnchorElement>('nav.settings-toc a.settings-toc-link')];
+    expect(fullLinks.map((a) => a.textContent)).toContain('V5 利用枠');
+    expect(fullLinks.map((a) => a.textContent)).toContain('タグ辞書');
+    for (const link of fullLinks) {
+      const targetId = link.getAttribute('href')?.replace(/^#/, '');
+      expect(targetId && container.querySelector(`#${targetId}`), `${link.getAttribute('href')} の対象セクションがありません`).not.toBeNull();
+    }
+  });
 });

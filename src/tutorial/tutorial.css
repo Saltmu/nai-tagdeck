@@ -59,9 +59,9 @@
 
 .tutorial-phase-btn {
   padding: 0.45rem 0.65rem;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-default);
   border-radius: var(--radius-md);
-  background: var(--surface);
+  background: var(--surface-default);
   color: var(--text);
   font: inherit;
   font-size: var(--text-sm);
@@ -83,9 +83,9 @@
   justify-content: space-between;
   gap: 0.5rem;
   padding: 0.55rem 0.8rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  background: var(--surface-default);
 }
 
 .tutorial-mode-switch,
@@ -131,9 +131,9 @@
   gap: 0.55rem;
   width: 100%;
   padding: 0.6rem 0.75rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface-2);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  background: var(--surface-sunken);
   color: var(--text);
   font: inherit;
   text-align: left;
@@ -160,11 +160,11 @@
 /* 実物アプリ風ワークベンチ枠 */
 .tutorial-app-frame {
   position: relative;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-default);
   border-radius: var(--radius-lg);
-  background: var(--bg);
+  background: var(--surface-canvas);
   overflow: visible;
-  box-shadow: var(--shadow);
+  box-shadow: var(--shadow-card);
 }
 
 .tutorial-mock-header {
@@ -174,9 +174,9 @@
   justify-content: space-between;
   gap: 0.5rem;
   padding: 0.55rem 0.9rem;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--border-default);
   border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-  background: var(--surface);
+  background: var(--surface-default);
 }
 
 .tutorial-mock-brand {
@@ -201,9 +201,9 @@
   align-items: center;
   gap: 0.3rem;
   padding: 0.35rem 0.75rem;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-default);
   border-radius: var(--radius-pill);
-  background: var(--surface-2);
+  background: var(--surface-sunken);
   color: var(--text);
   font: inherit;
   font-size: var(--text-sm);
@@ -262,7 +262,7 @@
   padding: 0.85rem 0.95rem;
   border: 2px solid var(--accent);
   border-radius: var(--radius-lg);
-  background: var(--surface);
+  background: var(--surface-default);
   color: var(--text);
   box-shadow: var(--shadow-pop);
 }
@@ -281,7 +281,7 @@
   position: absolute;
   width: 12px;
   height: 12px;
-  background: var(--surface);
+  background: var(--surface-default);
   border-left: 2px solid var(--accent);
   border-top: 2px solid var(--accent);
   transform: translateX(-50%) rotate(45deg);
@@ -358,9 +358,9 @@
 .tutorial-coach-feedback {
   margin-top: 0.65rem;
   padding: 0.6rem 0.7rem;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-default);
   border-radius: var(--radius-md);
-  background: var(--surface-2);
+  background: var(--surface-sunken);
   display: grid;
   gap: 0.45rem;
   font-size: var(--text-sm);
@@ -401,8 +401,8 @@
   text-align: center;
   padding: 0.05rem 0.3rem;
   border-radius: var(--radius-sm);
-  background: var(--surface);
-  border: 1px solid var(--border);
+  background: var(--surface-default);
+  border: 1px solid var(--border-default);
   font-weight: 700;
 }
 
@@ -421,7 +421,7 @@
 .tutorial-coach-complete {
   margin-top: 0.6rem;
   padding-top: 0.55rem;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--border-default);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -454,7 +454,7 @@
   z-index: var(--z-suggesting);
   padding: 0.5rem;
   border: 2px solid var(--accent);
-  border-radius: var(--radius);
+  border-radius: var(--radius-lg);
   background: var(--accent-soft);
   margin-bottom: 0.7rem;
 }
@@ -514,8 +514,8 @@
   max-width: 280px;
   aspect-ratio: 832 / 1216;
   object-fit: cover;
-  border-radius: var(--radius);
-  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border-default);
 }
 
 .tutorial-illustration.is-compact .tutorial-illustration-img {
@@ -573,22 +573,22 @@
 .tutorial-return-highlight {
   padding: 0.65rem 0.8rem;
   border: 1px solid var(--accent);
-  border-radius: var(--radius);
+  border-radius: var(--radius-lg);
   background: var(--accent-soft);
 }
 
 .tutorial-copy-guide {
   margin-top: 0.85rem;
   padding-top: 0.7rem;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--border-default);
 }
 
 /* NovelAI 練習パネル */
 .tutorial-nai-frame {
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
   overflow: hidden;
-  background: var(--surface-2);
+  background: var(--surface-sunken);
 }
 
 .tutorial-nai-topbar {
@@ -596,8 +596,8 @@
   align-items: center;
   justify-content: space-between;
   padding: 0.6rem 0.85rem;
-  border-bottom: 1px solid var(--border);
-  background: var(--surface);
+  border-bottom: 1px solid var(--border-default);
+  background: var(--surface-default);
   font-weight: 600;
 }
 
@@ -617,9 +617,9 @@
 .tutorial-nai-token-box {
   margin-top: 0.7rem;
   padding: 0.7rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  background: var(--surface-default);
 }
 
 .tutorial-nai-token-box {
@@ -674,9 +674,9 @@
 .tutorial-memory-notice,
 .tutorial-anlas-notice {
   padding: 0.6rem 0.75rem;
-  border: 1px solid var(--weighted);
+  border: 1px solid var(--status-weight);
   border-radius: var(--radius-md);
-  background: var(--surface-2);
+  background: var(--surface-sunken);
   font-size: var(--text-sm);
   margin-bottom: 0.65rem;
 }
@@ -695,9 +695,9 @@
 .tutorial-meter-track {
   height: 8px;
   border-radius: var(--radius-pill);
-  background: var(--surface-2);
+  background: var(--surface-sunken);
   overflow: hidden;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-default);
 }
 
 .tutorial-meter-fill {
@@ -707,10 +707,10 @@
 
 .tutorial-eviction-banner {
   padding: 0.5rem 0.7rem;
-  border: 1px solid var(--danger);
+  border: 1px solid var(--status-danger);
   border-radius: var(--radius-md);
-  background: var(--surface-2);
-  color: var(--danger);
+  background: var(--surface-sunken);
+  color: var(--status-danger);
   font-size: var(--text-caption);
   margin-bottom: 0.65rem;
 }
@@ -730,9 +730,9 @@
 
 .tutorial-gallery-card {
   padding: 0.55rem;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-default);
   border-radius: var(--radius-md);
-  background: var(--surface-2);
+  background: var(--surface-sunken);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -800,9 +800,9 @@
 .tutorial-viewer-stage {
   overflow: hidden;
   padding: 0.65rem;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-default);
   border-radius: var(--radius-md);
-  background: var(--surface-2);
+  background: var(--surface-sunken);
   display: grid;
   place-items: center;
 }
@@ -831,14 +831,14 @@
 }
 
 .tutorial-compare-badge.is-b {
-  background: var(--weighted);
+  background: var(--status-weight);
 }
 
 .tutorial-viewer-prompt-box {
   padding: 0.55rem 0.7rem;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-default);
   border-radius: var(--radius-md);
-  background: var(--surface-2);
+  background: var(--surface-sunken);
   font-size: var(--text-xs);
   display: grid;
   gap: 0.3rem;
@@ -860,9 +860,9 @@
 
 .tutorial-nsfw-details {
   padding: 0.65rem;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-default);
   border-radius: var(--radius-md);
-  background: var(--surface-2);
+  background: var(--surface-sunken);
   display: grid;
   gap: 0.65rem;
 }
@@ -895,9 +895,9 @@
 .tutorial-nsfw-track {
   height: 7px;
   border-radius: var(--radius-pill);
-  background: var(--surface);
+  background: var(--surface-default);
   overflow: hidden;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-default);
 }
 
 .tutorial-nsfw-fill {
@@ -910,11 +910,11 @@
 }
 
 .tutorial-nsfw-fill.is-warn {
-  background: var(--weighted);
+  background: var(--status-weight);
 }
 
 .tutorial-nsfw-fill.is-danger {
-  background: var(--danger);
+  background: var(--status-danger);
 }
 
 /* フェーズ 4: インペイント・精密参照 */
@@ -944,12 +944,12 @@
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   grid-template-rows: repeat(3, 1fr);
-  border-radius: var(--radius);
+  border-radius: var(--radius-lg);
   overflow: hidden;
 }
 
 .tutorial-mask-cell {
-  border: 1px dashed var(--overlay-border);
+  border: 1px dashed var(--scrim-border);
   background: transparent;
   cursor: pointer;
   padding: 0;

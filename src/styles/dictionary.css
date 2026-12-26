@@ -1,11 +1,16 @@
-/* ---- dictionary ---- */
+/* ---- dictionary (Precision Studio) ---- */
+.dictionary {
+  max-width: 1040px;
+  margin: 0 auto;
+}
+
 .dict-back-row {
   margin-bottom: 0.5rem;
 }
 
 .dict-toolbar {
   display: grid;
-  gap: 0.5rem;
+  gap: 0.65rem;
 }
 
 .toolbar-row {
@@ -13,6 +18,11 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
+}
+
+.dict-toolbar .toolbar-row + .toolbar-row {
+  padding-top: 0.55rem;
+  border-top: 1px solid var(--border-subtle);
 }
 
 .grow {
@@ -41,16 +51,19 @@
 }
 
 .dict-count {
-  margin: 0 0 0.25rem;
+  margin: 0 0 0.5rem;
   color: var(--muted);
   font-size: var(--text-sm);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 .dict-duplicate-warning {
-  margin: 0.25rem 0 0.5rem;
-  padding: 0.5rem 0.75rem;
-  border: 1px solid var(--weighted);
-  border-radius: var(--radius);
+  margin: 0.25rem 0 0.65rem;
+  padding: 0.55rem 0.75rem;
+  border: 1px solid var(--status-weight-border);
+  border-radius: var(--radius-md);
+  background: var(--status-weight-soft);
   color: var(--text);
   font-size: var(--text-sm);
 }
@@ -59,14 +72,23 @@
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 0.5rem;
-  margin-top: 0.75rem;
+  gap: 0.35rem;
+  margin-top: 0.85rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.dict-pager .btn {
+  min-width: 2.35rem;
+  font-variant-numeric: tabular-nums;
 }
 
 .dict-pager [aria-current='page'] {
   background: var(--accent-soft);
+  border-color: var(--accent-border);
   color: var(--accent);
-  font-weight: 600;
+  font-weight: 700;
+  opacity: 1;
 }
 
 .dict-list {
@@ -79,9 +101,15 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.35rem 0.75rem;
-  padding: 0.6rem 0;
-  border-top: 1px solid var(--border);
+  gap: 0.4rem 0.75rem;
+  padding: 0.6rem 0.4rem;
+  border-top: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  transition: background-color var(--motion-fast);
+}
+
+.dict-item:not(.is-editing):hover {
+  background: var(--surface-hover);
 }
 
 .dict-main {
@@ -90,7 +118,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 0.1rem 0.6rem;
+  gap: 0.15rem 0.65rem;
 }
 
 .dict-tag {
@@ -106,16 +134,46 @@
 .dict-meta,
 .dict-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 0.4rem;
+  gap: 0.35rem;
+}
+
+.dict-meta .chip {
+  border: 1px solid var(--border-subtle);
+  padding: 0.1rem 0.5rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.dict-meta .chip-weight {
+  border-color: var(--status-weight-border);
 }
 
 .dict-item.is-editing {
   display: block;
+  padding: 0.75rem;
+  background: var(--surface-sunken);
+  border-radius: var(--radius-md);
+}
+
+/* 720px 以上でタグ・バッジ・操作列を構造化して整列する */
+@media (min-width: 720px) {
+  .dict-item:not(.is-editing) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 0.5rem 0.85rem;
+  }
+
+  .dict-meta {
+    justify-content: flex-end;
+  }
 }
 
 .empty-state {
   text-align: center;
+  padding: 1.5rem 1rem;
 }
 
 .empty-state p {
@@ -129,7 +187,6 @@
 .import-errors {
   margin: 0 0 0.75rem;
   padding-left: 1.25rem;
-  color: var(--danger);
+  color: var(--status-danger);
   font-size: var(--text-sm);
 }
-

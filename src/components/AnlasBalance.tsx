@@ -121,7 +121,7 @@ export function AnlasCostBadge({ estimate, id }: { estimate: AnlasEstimate; id?:
 /**
  * 設定画面の最上部に単独で置く V5 利用枠のインジケーターカード（Opus のときだけ表示）。
  */
-export function V5UsageCard({ anlas }: { anlas?: AnlasState }) {
+export function V5UsageCard({ anlas, sectionId }: { anlas?: AnlasState; sectionId?: string }) {
   const subscription = anlas?.subscription;
   const usage = subscription?.tier === 3 ? subscription.usage : null;
   if (!anlas || !usage) return null;
@@ -133,7 +133,7 @@ export function V5UsageCard({ anlas }: { anlas?: AnlasState }) {
   const stateClass = usage.isNegative || clamped <= 5 ? ' is-over' : clamped <= 20 ? ' is-low' : '';
 
   return (
-    <section className="card v5-usage-card" aria-labelledby="v5-usage-title">
+    <section id={sectionId} className="card settings-section v5-usage-card" aria-labelledby="v5-usage-title">
       <div className="card-head">
         <h2 id="v5-usage-title" className="card-title">
           V5 利用枠
