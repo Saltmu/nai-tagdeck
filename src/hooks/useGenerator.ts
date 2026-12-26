@@ -9,7 +9,12 @@ import {
   type PreciseReferenceInput,
 } from '../lib/novelai';
 import { toParams, type GenerationSettings } from '../lib/generation';
-import { InpaintImageError } from '../lib/inpaint';
+import {
+  createInpaintMaskBase64,
+  InpaintImageError,
+  prepareInpaintBaseImageBase64,
+  type MaskHistoryState,
+} from '../lib/inpaint';
 import { promptSelectsFurry } from '../lib/prompt';
 import {
   prepareReferenceImageBase64,
@@ -17,6 +22,15 @@ import {
   type PreciseReferenceItem,
 } from '../lib/referenceImage';
 import type { GeneratedCharacterDetail, GeneratedImageParams, NewImage } from './useImages';
+
+export interface InpaintGenerateSource {
+  sourceBlob: Blob;
+  maskHistory: MaskHistoryState;
+  width: number;
+  height: number;
+  strength: number;
+  addOriginalImage: boolean;
+}
 
 export interface GenerateArgs {
   token: string;
@@ -26,6 +40,8 @@ export interface GenerateArgs {
   settings: GenerationSettings;
   references?: readonly PreciseReferenceItem[];
   inpaint?: InpaintInput;
+  /** 変換前のインペイント入力。排他制御と AbortController の確保後に変換する。 */
+  inpaintSource?: InpaintGenerateSource;
 }
 
 export interface Generator {
@@ -71,7 +87,7 @@ export function useGenerator(
   useEffect(() => () => controller.current?.abort(), []);
 
   const generate = useCallback(
-    async ({ token, prompt, negative, characters, settings, references, inpaint }: GenerateArgs) => {
+    async ({ token, prompt, negative, characters, settings, references, inpaint, inpaintSource }: GenerateArgs) => {
       if (controller.current) return; // 同時に1件まで
       const ctrl = new AbortController();
       controller.current = ctrl;
@@ -80,9 +96,41 @@ export function useGenerator(
       try {
         const seed = settings.seed ?? randomSeed();
         const params = toParams(settings, seed);
+        let preparedInpaint: InpaintInput | undefined = inpaint;
+        if (inpaintSource) {
+          let imageBase64: string;
+          let maskBase64: string;
+          try {
+            imageBase64 = await prepareInpaintBaseImageBase64(
+              inpaintSource.sourceBlob,
+              inpaintSource.width,
+              inpaintSource.height,
+            );
+            if (ctrl.signal.aborted) return;
+            maskBase64 = createInpaintMaskBase64(
+              inpaintSource.maskHistory,
+              inpaintSource.width,
+              inpaintSource.height,
+            );
+          } catch (e) {
+            if (ctrl.signal.aborted) return;
+            throw e instanceof InpaintImageError
+              ? e
+              : new InpaintImageError('インペイント用の画像を準備できませんでした');
+          }
+          if (ctrl.signal.aborted) return;
+          preparedInpaint = {
+            imageBase64,
+            maskBase64,
+            width: inpaintSource.width,
+            height: inpaintSource.height,
+            strength: inpaintSource.strength,
+            addOriginalImage: inpaintSource.addOriginalImage,
+          };
+        }
         const preparedReferences: PreciseReferenceInput[] = [];
         // インペイント時は精密参照と排他（リクエストに含めない）
-        if (!inpaint && references && references.length > 0) {
+        if (!preparedInpaint && references && references.length > 0) {
           for (const ref of references) {
             if (!ref.enabled) continue;
             const imageBase64 = await prepareReferenceImageBase64(ref.blob);
@@ -94,22 +142,24 @@ export function useGenerator(
             });
           }
         }
+        if (ctrl.signal.aborted) return;
         const body = buildGenerateRequest({
           prompt,
           negative,
           characters,
           params,
           mode: settings.mode,
-          references: !inpaint && preparedReferences.length > 0 ? preparedReferences : undefined,
-          inpaint,
+          references: !preparedInpaint && preparedReferences.length > 0 ? preparedReferences : undefined,
+          inpaint: preparedInpaint,
         });
+        if (ctrl.signal.aborted) return;
         const results = await requestImages(token, body, ctrl.signal);
         if (ctrl.signal.aborted) return;
         const negativePrompt = typeof body.parameters.negative_prompt === 'string' ? body.parameters.negative_prompt : negative;
         const characterDetails = recordedCharacters(body);
         const imageParams = recordedParams(body.input, params);
-        const resultWidth = inpaint ? inpaint.width : params.width;
-        const resultHeight = inpaint ? inpaint.height : params.height;
+        const resultWidth = preparedInpaint ? preparedInpaint.width : params.width;
+        const resultHeight = preparedInpaint ? preparedInpaint.height : params.height;
         onImages(
           results.map((r) => ({
             blob: r.blob,
@@ -132,8 +182,10 @@ export function useGenerator(
           );
         }
       } finally {
-        controller.current = null;
-        setGenerating(false);
+        if (controller.current === ctrl) {
+          controller.current = null;
+          setGenerating(false);
+        }
       }
     },
     [onImages],
