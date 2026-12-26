@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act } from 'react';
+import { StrictMode, act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getKV, listEntries, setKV } from '../src/lib/db';
@@ -332,5 +332,48 @@ describe('tutorial overlay loading, error, and restart lifecycle', () => {
     expect(api.status).toBe('idle');
     expect(api.active).toBe(false);
     expect(api.sandbox.images).toHaveLength(0);
+  });
+
+  it('completes ?tutorial=1 auto-start under React StrictMode effect replay', async () => {
+    vi.doMock('../src/tutorial/tutorialData', async () => ({
+      PRACTICE_TOKEN: 'pst-mock-tutorial-token',
+      createTutorialSampleWorkspace: () => makeEmptyWorkspace('sunset'),
+      createTutorialDictionary: () => [
+        { id: 'd1', tag: 'sunset', alias: '夕焼け ゆうやけ', category: 'background' },
+      ],
+    }));
+    vi.doMock('../src/tutorial/SampleIllustration', async () => ({
+      getSampleIllustrationSrc: () => 'data:image/webp;base64,STRICT',
+    }));
+    vi.doMock('../src/components/TutorialOverlay', async () => ({
+      TutorialOverlay: ({ onClose, stepIndex, totalSteps }: { onClose: () => void; stepIndex: number; totalSteps: number }) => (
+        <div className="tutorial-overlay-root" role="dialog" aria-label="インタラクティブチュートリアル">
+          <span className="tutorial-neon-step-num">{stepIndex + 1} / {totalSteps}</span>
+          <button type="button" onClick={onClose}>終了</button>
+        </div>
+      ),
+    }));
+    const [{ DialogProvider }, { default: App }] = await Promise.all([
+      import('../src/components/Dialogs'),
+      import('../src/App'),
+    ]);
+
+    window.history.pushState({}, '', '/?tutorial=1');
+    await act(async () => {
+      root.render(
+        <StrictMode>
+          <DialogProvider>
+            <App onResetAll={() => {}} />
+          </DialogProvider>
+        </StrictMode>,
+      );
+    });
+
+    await vi.waitFor(() => {
+      expect(container.querySelector('.tutorial-overlay-root')).toBeTruthy();
+      expect(container.querySelector('.tutorial-neon-step-num')).toBeTruthy();
+    });
+    expect(container.textContent).not.toContain('チュートリアルを準備しています…');
+    expect(container.querySelector('.app-dialog')).toBeNull();
   });
 });

@@ -210,6 +210,7 @@ export function useTutorialOverlay(onTabRequest: (tab: 'editor' | 'generate' | '
 
   // 進行中ロードの識別子。終了や再開始の後に解決・拒否された古い Promise を破棄する。
   const loadIdRef = useRef(0);
+  const mountedRef = useRef(true);
   const lastStartOptionsRef = useRef<StartTutorialOptions>({});
 
   // 練習専用インメモリ状態（本番データ・ストレージ・API に一切触れない）
@@ -224,8 +225,9 @@ export function useTutorialOverlay(onTabRequest: (tab: 'editor' | 'generate' | '
   const [characterNegative, setCharacterNegative] = useState('');
 
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
-      loadIdRef.current += 1;
+      mountedRef.current = false;
     };
   }, []);
 
@@ -284,7 +286,7 @@ export function useTutorialOverlay(onTabRequest: (tab: 'editor' | 'generate' | '
         import('../tutorial/SampleIllustration'),
       ])
         .then(([dataMod, imgMod]) => {
-          if (loadIdRef.current !== requestId) return;
+          if (!mountedRef.current || loadIdRef.current !== requestId) return;
           sampleSrcRef.current = imgMod.getSampleIllustrationSrc;
           rawDispatch({ type: 'replace', workspace: dataMod.createTutorialSampleWorkspace() });
           setDictEntries(dataMod.createTutorialDictionary());
@@ -293,7 +295,7 @@ export function useTutorialOverlay(onTabRequest: (tab: 'editor' | 'generate' | '
           setStatus('ready');
         })
         .catch((error: unknown) => {
-          if (loadIdRef.current !== requestId) return;
+          if (!mountedRef.current || loadIdRef.current !== requestId) return;
           setLoadError(error instanceof Error ? error.message : String(error));
           setStatus('error');
         });
@@ -391,7 +393,7 @@ export function useTutorialOverlay(onTabRequest: (tab: 'editor' | 'generate' | '
       restoreInitial: async () => {
         const requestId = loadIdRef.current;
         const { createTutorialDictionary } = await import('../tutorial/tutorialData');
-        if (loadIdRef.current !== requestId) return 0;
+        if (!mountedRef.current || loadIdRef.current !== requestId) return 0;
         const initial = createTutorialDictionary();
         setDictEntries(initial);
         return initial.length;
