@@ -1,4 +1,4 @@
-import { useRef, useState, type Dispatch } from 'react';
+import { useRef, useState, type Dispatch, type RefObject } from 'react';
 import type { Character, DictEntry, WeightSyntax } from '../types';
 import type { TagFilter } from '../lib/tagSearch';
 import { displayedCharacterName, type WorkspaceAction } from '../lib/workspace';
@@ -46,6 +46,10 @@ interface Props {
   characterTargets?: readonly { id: string; label: string }[];
   /** Editor から共有されるエイリアス索引。 */
   aliasMap?: ReadonlyMap<string, readonly string[]>;
+  /** 親（Editor）側でタブ切替をまたいで保持する未分類入力ドラフト参照。 */
+  unclassifiedDraftRef?: RefObject<TagInputDraft>;
+  /** 親（Editor）側で管理する未分類ドラフト有無。 */
+  unclassifiedHasDraft?: boolean;
   /** 未分類入力欄の未確定ドラフト有無が変わったときの通知（すべて開く／閉じる対象に反映する）。 */
   onUnclassifiedDraftPresenceChange?: (hasDraft: boolean) => void;
 }
@@ -69,6 +73,8 @@ export function CharacterCard({
   peerCenters = [],
   characterTargets,
   aliasMap,
+  unclassifiedDraftRef: externalUnclassifiedDraftRef,
+  unclassifiedHasDraft: externalUnclassifiedHasDraft,
   onUnclassifiedDraftPresenceChange,
 }: Props) {
   const { id, enabled, tags } = character;
@@ -96,10 +102,12 @@ export function CharacterCard({
     }
   };
 
-  const unclassifiedDraftRef = useRef<TagInputDraft>({ text: '', picked: null });
-  const [unclassifiedHasDraft, setUnclassifiedHasDraft] = useState(false);
+  const internalUnclassifiedDraftRef = useRef<TagInputDraft>({ text: '', picked: null });
+  const unclassifiedDraftRef = externalUnclassifiedDraftRef ?? internalUnclassifiedDraftRef;
+  const [localUnclassifiedHasDraft, setLocalUnclassifiedHasDraft] = useState(false);
+  const unclassifiedHasDraft = externalUnclassifiedHasDraft ?? localUnclassifiedHasDraft;
   const handleUnclassifiedDraftPresenceChange = (hasDraft: boolean) => {
-    setUnclassifiedHasDraft(hasDraft);
+    setLocalUnclassifiedHasDraft(hasDraft);
     onUnclassifiedDraftPresenceChange?.(hasDraft);
   };
   const characterGroups =

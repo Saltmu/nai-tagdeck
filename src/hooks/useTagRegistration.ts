@@ -28,7 +28,9 @@ export function useTagRegistration({ entries, save, notify }: Options) {
   const upsertFromEditor = useCallback(
     async (draft: RegisterTagDraft): Promise<string | null> => {
       const key = normalize(draft.tag);
-      const existing = entries.find((item) => normalize(item.tag) === key);
+      const existing =
+        entries.find((item) => normalize(item.tag) === key && item.category === draft.category) ??
+        entries.find((item) => normalize(item.tag) === key);
       const entry: DictEntry = existing
         ? {
             ...existing,

@@ -176,9 +176,32 @@ export function Editor({
   const promptCategories = active ? CHARACTER_CATEGORY_KEYS : PROMPT_CATEGORY_KEYS;
   const baseUnclassifiedDraftRef = useRef<TagInputDraft>({ text: '', picked: null });
   const [baseUnclassifiedHasDraft, setBaseUnclassifiedHasDraft] = useState(false);
-  const [charUnclassifiedDraftId, setCharUnclassifiedDraftId] = useState<string | null>(null);
+  const charUnclassifiedDraftsRef = useRef(new Map<string, { current: TagInputDraft }>());
+  const [charUnclassifiedDraftIds, setCharUnclassifiedDraftIds] = useState<ReadonlySet<string>>(() => new Set());
   const showBaseUnclassified = workspace.base.unclassified.length > 0 || baseUnclassifiedHasDraft;
-  const activeCharHasUnclassifiedDraft = activeId !== undefined && charUnclassifiedDraftId === activeId;
+  const activeCharHasUnclassifiedDraft = activeId !== undefined && charUnclassifiedDraftIds.has(activeId);
+  const activeCharUnclassifiedDraftRef = useMemo(() => {
+    if (!activeId) return undefined;
+    let ref = charUnclassifiedDraftsRef.current.get(activeId);
+    if (!ref) {
+      ref = { current: { text: '', picked: null } };
+      charUnclassifiedDraftsRef.current.set(activeId, ref);
+    }
+    return ref;
+  }, [activeId]);
+  const handleCharUnclassifiedDraftChange = useCallback(
+    (hasDraft: boolean) => {
+      if (!activeId) return;
+      setCharUnclassifiedDraftIds((prev) => {
+        if (prev.has(activeId) === hasDraft) return prev;
+        const next = new Set(prev);
+        if (hasDraft) next.add(activeId);
+        else next.delete(activeId);
+        return next;
+      });
+    },
+    [activeId],
+  );
 
   const paneOpenKeys = useMemo<readonly WorkspaceCategoryKey[]>(() => {
     if (negativeSelected) return ['negative'];
@@ -302,9 +325,9 @@ export function Editor({
             peerCenters={peerCenters}
             characterTargets={characterTargets}
             aliasMap={aliasMap}
-            onUnclassifiedDraftPresenceChange={(hasDraft) =>
-              setCharUnclassifiedDraftId((prev) => (hasDraft ? active.id : prev === active.id ? null : prev))
-            }
+            unclassifiedDraftRef={activeCharUnclassifiedDraftRef}
+            unclassifiedHasDraft={activeCharHasUnclassifiedDraft}
+            onUnclassifiedDraftPresenceChange={handleCharUnclassifiedDraftChange}
           />
         ) : (
           <div className="category-grid editor-pane">

@@ -124,7 +124,7 @@ export function suggest(
     for (const cat of preferredList) {
       if (seen.has(cat)) continue;
       seen.add(cat);
-      out.push(...getCategorySuggestions(cat));
+      for (const item of getCategorySuggestions(cat)) out.push(item);
     }
     return out;
   }
