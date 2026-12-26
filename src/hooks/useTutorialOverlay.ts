@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useReducer, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import type { GeneratedImage } from './useImages';
 import type { Dictionary } from './useDictionary';
 import type { PresetStore } from './usePresets';
@@ -162,11 +162,11 @@ const PRACTICE_TOKEN_FALLBACK = 'pst-tutorial-sample-token-00000000';
 
 type SampleSrcResolver = (options?: SampleIllustrationOptions) => string;
 
-function createInitialSampleImages(resolveSrc?: SampleSrcResolver): GeneratedImage[] {
+function createInitialSampleImages(resolveSrc: SampleSrcResolver): GeneratedImage[] {
   return [
     {
       id: 'tutorial-img-initial',
-      url: resolveSrc ? resolveSrc({ sunset: false, hat: false }) : '',
+      url: resolveSrc({ sunset: false, hat: false }),
       blob: new Blob(['tutorial-sample'], { type: 'image/webp' }),
       seed: 123456789,
       width: 832,
@@ -197,23 +197,39 @@ export interface StartTutorialOptions {
   showList?: boolean;
 }
 
+export type TutorialLoadStatus = 'idle' | 'loading' | 'ready' | 'error';
+
 export function useTutorialOverlay(onTabRequest: (tab: 'editor' | 'generate' | 'settings') => void) {
-  const [active, setActive] = useState(false);
+  const [status, setStatus] = useState<TutorialLoadStatus>('idle');
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [stepIndex, setStepIndex] = useState(0);
   const [showStepList, setShowStepList] = useState(false);
   const [feedback, setFeedback] = useState<CoachFeedback | null>(null);
   const [completedSteps, setCompletedSteps] = useState<ReadonlySet<TutorialOverlayStepId>>(() => new Set());
+  const active = status !== 'idle';
+
+  // 進行中ロードの識別子。終了や再開始の後に解決・拒否された古い Promise を破棄する。
+  const loadIdRef = useRef(0);
+  const mountedRef = useRef(true);
+  const lastStartOptionsRef = useRef<StartTutorialOptions>({});
 
   // 練習専用インメモリ状態（本番データ・ストレージ・API に一切触れない）
   const sampleSrcRef = useRef<SampleSrcResolver | null>(null);
   const [workspace, rawDispatch] = useReducer(workspaceReducer, undefined, emptyWorkspace);
   const [dictEntries, setDictEntries] = useState<DictEntry[]>([]);
-  const [images, setImages] = useState<GeneratedImage[]>(() => createInitialSampleImages());
+  const [images, setImages] = useState<GeneratedImage[]>([]);
   const [generation, setGeneration] = useState<GenerationSettings>(DEFAULT_GENERATION);
   const [practiceToken, setPracticeToken] = useState(PRACTICE_TOKEN_FALLBACK);
   const [generating, setGenerating] = useState(false);
   const [syntax, setSyntax] = useState<WeightSyntax>('numeric');
   const [characterNegative, setCharacterNegative] = useState('');
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const step = TUTORIAL_OVERLAY_STEPS[stepIndex] ?? TUTORIAL_OVERLAY_STEPS[0]!;
 
@@ -239,40 +255,66 @@ export function useTutorialOverlay(onTabRequest: (tab: 'editor' | 'generate' | '
     [onTabRequest],
   );
 
+  const resetSandboxState = useCallback(() => {
+    sampleSrcRef.current = null;
+    rawDispatch({ type: 'replace', workspace: emptyWorkspace() });
+    setDictEntries([]);
+    setImages([]);
+    setGeneration(DEFAULT_GENERATION);
+    setPracticeToken(PRACTICE_TOKEN_FALLBACK);
+    setGenerating(false);
+    setSyntax('numeric');
+    setCharacterNegative('');
+  }, []);
+
   const start = useCallback(
     (options: StartTutorialOptions = {}) => {
+      const requestId = ++loadIdRef.current;
+      lastStartOptionsRef.current = options;
       const startIdx = Math.max(0, stepIndexForScene(options.scene));
-      setGeneration(DEFAULT_GENERATION);
-      setPracticeToken(PRACTICE_TOKEN_FALLBACK);
-      setGenerating(false);
-      setSyntax('numeric');
-      setCharacterNegative('');
+      resetSandboxState();
       setCompletedSteps(new Set());
       setFeedback(null);
       setStepIndex(startIdx);
       setShowStepList(Boolean(options.showList));
-      setActive(true);
+      setLoadError(null);
+      setStatus('loading');
       onTabRequest(TUTORIAL_OVERLAY_STEPS[startIdx]!.requiredTab);
       // 初期バンドルへ sampleDictionary やチュートリアル画像を混ぜないよう、起動時に動的読み込みする
       void Promise.all([
         import('../tutorial/tutorialData'),
         import('../tutorial/SampleIllustration'),
-      ]).then(([dataMod, imgMod]) => {
-        sampleSrcRef.current = imgMod.getSampleIllustrationSrc;
-        rawDispatch({ type: 'replace', workspace: dataMod.createTutorialSampleWorkspace() });
-        setDictEntries(dataMod.createTutorialDictionary());
-        setImages(createInitialSampleImages(imgMod.getSampleIllustrationSrc));
-        setPracticeToken(dataMod.PRACTICE_TOKEN);
-      });
+      ])
+        .then(([dataMod, imgMod]) => {
+          if (!mountedRef.current || loadIdRef.current !== requestId) return;
+          sampleSrcRef.current = imgMod.getSampleIllustrationSrc;
+          rawDispatch({ type: 'replace', workspace: dataMod.createTutorialSampleWorkspace() });
+          setDictEntries(dataMod.createTutorialDictionary());
+          setImages(createInitialSampleImages(imgMod.getSampleIllustrationSrc));
+          setPracticeToken(dataMod.PRACTICE_TOKEN);
+          setStatus('ready');
+        })
+        .catch((error: unknown) => {
+          if (!mountedRef.current || loadIdRef.current !== requestId) return;
+          setLoadError(error instanceof Error ? error.message : String(error));
+          setStatus('error');
+        });
     },
-    [onTabRequest],
+    [onTabRequest, resetSandboxState],
   );
 
+  const retry = useCallback(() => {
+    start(lastStartOptionsRef.current);
+  }, [start]);
+
   const close = useCallback(() => {
-    setActive(false);
+    loadIdRef.current += 1;
+    resetSandboxState();
+    setLoadError(null);
+    setStatus('idle');
     setShowStepList(false);
     setFeedback(null);
-  }, []);
+  }, [resetSandboxState]);
 
   // 本番 Editor の dispatch をラップして操作をリアルタイム検知し Before → After を出す
   const dispatch = useCallback(
@@ -349,7 +391,9 @@ export function useTutorialOverlay(onTabRequest: (tab: 'editor' | 'generate' | '
       },
       importEntries: async () => 0,
       restoreInitial: async () => {
+        const requestId = loadIdRef.current;
         const { createTutorialDictionary } = await import('../tutorial/tutorialData');
+        if (!mountedRef.current || loadIdRef.current !== requestId) return 0;
         const initial = createTutorialDictionary();
         setDictEntries(initial);
         return initial.length;
@@ -380,13 +424,14 @@ export function useTutorialOverlay(onTabRequest: (tab: 'editor' | 'generate' | '
   );
 
   const simulateGenerate = useCallback(() => {
-    if (generating) return;
+    const resolveSrc = sampleSrcRef.current;
+    if (generating || status !== 'ready' || !resolveSrc) return;
     setGenerating(true);
     const { sunset, sunsetWeight, hat } = summarizeWorkspaceState(workspace);
     const size = resolveSize(generation);
     const basePrompt = buildPrompt(workspace.base, syntax);
     const charPrompts = buildCharacterPrompts(workspace.characters, syntax);
-    const imgUrl = sampleSrcRef.current ? sampleSrcRef.current({ sunset, sunsetWeight, hat }) : '';
+    const imgUrl = resolveSrc({ sunset, sunsetWeight, hat });
     const nextImg: GeneratedImage = {
       id: `tutorial-gen-${Date.now()}`,
       url: imgUrl,
@@ -411,7 +456,7 @@ export function useTutorialOverlay(onTabRequest: (tab: 'editor' | 'generate' | '
       point: '本番でも同じボタンから生成でき、ギャラリーの先頭に最新画像が表示されます。',
     });
     onTabRequest('generate');
-  }, [generating, generation, markCompleted, onTabRequest, syntax, workspace]);
+  }, [generating, generation, markCompleted, onTabRequest, status, syntax, workspace]);
 
   const togglePinned = useCallback(
     (id: string) => {
@@ -458,6 +503,8 @@ export function useTutorialOverlay(onTabRequest: (tab: 'editor' | 'generate' | '
 
   return {
     active,
+    status,
+    loadError,
     step,
     stepIndex,
     totalSteps: TUTORIAL_OVERLAY_STEPS.length,
@@ -466,6 +513,7 @@ export function useTutorialOverlay(onTabRequest: (tab: 'editor' | 'generate' | '
     feedback,
     stepCompleted: completedSteps.has(step.id),
     start,
+    retry,
     close,
     goToStep,
     nextStep: () => goToStep(stepIndex + 1),
