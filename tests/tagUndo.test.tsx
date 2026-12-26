@@ -439,3 +439,39 @@ it('undoes and redoes addMany across categories in a single step', async () => {
   expect(ws.base.outfit.map((t) => t.tag)).toEqual(['jacket']);
   expect(ws.base.background.map((t) => t.tag)).toEqual(['sunset']);
 });
+
+it('records setting-only changes in history and discards redo after a new edit', async () => {
+  let generation: GenerationSettings = { ...DEFAULT_GENERATION, steps: 19, seed: 11 };
+  let characterNegativePrompt = 'blurry';
+  const sync: UndoExtrasSync = {
+    capture: () => ({ characterNegativePrompt, generation: { ...generation } }),
+    restore: (extras: UndoExtras) => {
+      if (extras.characterNegativePrompt !== undefined) characterNegativePrompt = extras.characterNegativePrompt;
+      if (extras.generation) generation = { ...generation, ...extras.generation };
+    },
+  };
+  function ExtrasHarness({ initial }: { initial: Workspace }) {
+    const [workspace, dispatch] = useReducer(workspaceReducer, initial);
+    ws = workspace;
+    api = useTagUndo(workspace, dispatch, undefined, sync);
+    return null;
+  }
+  await act(async () => root.render(<ExtrasHarness initial={ws} />));
+  // タグは同一オブジェクトのまま、設定だけを変更する
+  await run(() => api.dispatch(
+    { type: 'replace', workspace: ws },
+    { generation: { steps: 28 }, characterNegativePrompt: 'lowres' },
+  ));
+  expect(api.canUndo).toBe(true);
+  expect(generation.steps).toBe(28);
+  expect(characterNegativePrompt).toBe('lowres');
+
+  await run(() => api.undo());
+  expect(generation.steps).toBe(19);
+  expect(characterNegativePrompt).toBe('blurry');
+  expect(api.canRedo).toBe(true);
+
+  await run(() => api.dispatch({ type: 'add', target: BASE, category: 'appearance', tag: 'new-tag' }));
+  expect(api.canRedo).toBe(false);
+});
+

@@ -38,6 +38,7 @@ function makeLiveInput(): LiveWorkbenchInput {
   return {
     workspace,
     dispatch: vi.fn(),
+    onApplyPresetLoad: vi.fn(),
     loaded: true,
     dictionary: {
       entries: [],
@@ -278,6 +279,7 @@ describe('useWorkbenchSession', () => {
     expect(latest.prompts.basePrompt).toContain('tutorial_quality');
     expect(latest.prompts.characterPrompts[0]?.prompt).toBe('tutorial_char');
     expect(latest.prompts.negativePrompt).toBe('tutorial_neg');
+    expect(latest.editor.onApplyPresetLoad).toBeUndefined();
     expect(latest.editor.onPickPng).toBeUndefined();
     expect(latest.editor.onReadPng).toBeUndefined();
     expect(latest.images.onPickPng).toBeUndefined();

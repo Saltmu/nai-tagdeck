@@ -432,3 +432,30 @@ it('imports a custom PNG size and undoes it back to the preset size', async () =
   expect(field('custom-width')?.value).toBe('896');
   expect(field('custom-height')?.value).toBe('1152');
 });
+
+it('leaves generation settings untouched when applying a PNG with generation option off', async () => {
+  const target = container.querySelector('.editor')!;
+  const event = new Event('drop', { bubbles: true, cancelable: true });
+  Object.defineProperty(event, 'dataTransfer', { value: { types: ['Files'], files: [imageFile()] } });
+  await act(async () => target.dispatchEvent(event));
+  await waitForMount('.prompt-import-dialog');
+  await waitForMount('.prompt-import-dialog input[type="checkbox"]');
+  const dialog = container.querySelector('.prompt-import-dialog')!;
+  const checkbox = dialog.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+  expect(checkbox.checked).toBe(false);
+
+  await click(button('適用', dialog));
+  await click(button('反映せずに適用', chooseDialog()!));
+  expect(preview()).toBe('standing');
+  expect((container.querySelector('.preset-search input') as HTMLInputElement).value).toBe('');
+  expect(field('steps')?.value).toBe('19');
+  expect(field('seed')?.value).toBe('11');
+  expect(checkedSizeLabel()).toBe('縦 832×1216');
+
+  await click(button('元に戻す'));
+  expect(preview()).toBe('existing');
+  expect((container.querySelector('.preset-search input') as HTMLInputElement).value).toBe('基本');
+  expect(field('steps')?.value).toBe('19');
+  expect(field('seed')?.value).toBe('11');
+});
+

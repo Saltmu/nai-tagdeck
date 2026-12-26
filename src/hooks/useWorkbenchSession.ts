@@ -8,6 +8,8 @@ import {
   buildPrompt,
   type CharacterPrompt,
 } from '../lib/prompt';
+import type { EditorSnapshot } from '../lib/editorCommands';
+import type { Preset } from '../lib/presets';
 import type { PreciseReferenceItem } from '../lib/referenceImage';
 import type { WorkspaceAction } from '../lib/workspace';
 import type { NsfwModelId, WeightSyntax, Workspace } from '../types';
@@ -56,6 +58,7 @@ export function useDerivedPrompts(workspace: Workspace, syntax: WeightSyntax): D
 export interface WorkbenchEditorSession {
   workspace: Workspace;
   dispatch: (action: WorkspaceAction, extras?: UndoExtras) => void;
+  onApplyPresetLoad: ((preset: Preset, current: EditorSnapshot) => void) | undefined;
   loaded: boolean;
   dictionary: Dictionary;
   syntax: WeightSyntax;
@@ -158,6 +161,7 @@ export interface WorkbenchSession {
 export interface LiveWorkbenchInput {
   workspace: Workspace;
   dispatch: (action: WorkspaceAction, extras?: UndoExtras) => void;
+  onApplyPresetLoad: (preset: Preset, current: EditorSnapshot) => void;
   loaded: boolean;
   dictionary: Dictionary;
   presets: PresetStore;
@@ -269,6 +273,7 @@ export function useWorkbenchSession({
       editor: {
         workspace: live.workspace,
         dispatch: live.dispatch,
+        onApplyPresetLoad: live.onApplyPresetLoad,
         loaded: live.loaded,
         dictionary: live.dictionary,
         syntax: live.syntax,
@@ -359,6 +364,7 @@ export function useWorkbenchSession({
       editor: {
         workspace: sandbox.workspace,
         dispatch: sandbox.dispatch,
+        onApplyPresetLoad: undefined,
         loaded: true,
         dictionary: sandbox.dictionary,
         syntax: sandbox.syntax,
