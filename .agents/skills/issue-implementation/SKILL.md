@@ -18,7 +18,7 @@ description: >-
 
 ## 1. 着手から PR 作成まで
 
-1. **Issue 確認**：対象リポジトリの GitHub Issue を開き、依頼内容と完了条件を確認する。番号や URL がなく既存 Issue を特定できない場合は、対象 Issue または新規 Issue 作成の指示をユーザーに求める。対象 Issue を確認できるまでコードを変更しない。
+1. **Issue 確認**：対象リポジトリの GitHub Issue を開き、依頼内容・対応範囲・完了条件を確認する。番号や URL がなく既存 Issue を特定できない場合は、対象 Issue または新規 Issue 作成の指示をユーザーに求める。既存 Issue でも実装の判断に必要な情報が足りなければユーザーに確認する。対象 Issue と必要な前提を確認できるまでコードを変更しない。
 2. **worktree 作成**：`git fetch` でベースブランチのリモート参照を更新し、ワークスペース内に Issue 専用の worktree とブランチを作る（例：`git worktree add -b issue/123 worktrees.local/issue-123 origin/main`）。既存の worktree・ブランチがある場合は確認して再利用し、以降の編集・検証はその worktree 内で行う。
    - Windows と WSL の**両方**で Git 2.48 以降を確認できる場合：`--relative-paths` を付けて作成する（WSL 側からも `.git` を解決できる）。
    - 上記を確認できず、作成側の Git が 2.48 以降の場合：`extensions.relativeWorktrees` の自動有効化を防ぐため `--no-relative-paths` を明示する。
@@ -84,5 +84,5 @@ Codex CLI と同じ自律ループを回すため、投稿後にユーザー待�
 
 1. **ステータス確認**：`gh pr checks <PR番号>`（または `--watch` / GitHub API）で、最新の PR `head` コミットに紐づく全チェック（`.github/workflows/ci.yml` の `check` ジョブ等）を確認する。
 2. **実行中の待機**：`pending` / `in_progress` / `queued` のチェックがある場合は、完了するまで待機して再確認する（未完了のまま作業完了としない）。
-3. **失敗時の対応**：`fail` / `cancelled` / `timed_out` 等がある場合は、`gh run view <run-id> --log-failed` 等で原因を確認して修正・ローカル検証・push を行う。修正により `head` SHA が変わった場合は、**3. レビューと対応ループ**（最新 `head` での再レビュー）とリモート CI の再確認を両方行う（5 ターン上限に従う）。
+3. **失敗時の対応**：`fail` / `cancelled` / `timed_out` 等がある場合は、対処する前に現在の PR の `head`・`base`・マージベースがレビュー済みの組と一致しているか再確認する（`.github/workflows/ci.yml` の `cancel-in-progress: true` 等により別コミットで置き換わっている場合は修正せず **3. レビューと対応ループ**へ戻る）。一致している場合は `gh run view <run-id> --log-failed` 等で原因を確認して修正・ローカル検証・push を行い、新しい `head` SHA について **3. レビューと対応ループ** とリモート CI の再確認を両方行う（5 ターン上限に従う）。
 4. **最終照合と完了記録**：全チェックの Green（成功）を確認したら、CI 待機中に PR の `head`・`base`・マージベースが変わっていないこと（レビュー済みの組と 3 つすべて一致していること）を再検証する。一致していれば対象 `head` SHA と CI 結果（Green）を PR コメントおよび最終報告に記載して作業を完了する（変わっていれば 3. の再レビューと CI 確認へ戻る）。
