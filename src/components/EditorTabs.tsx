@@ -81,7 +81,7 @@ export function EditorTabs({
   return (
     <div
       ref={tabsRef}
-      className={`editor-tabs${tabsStuck ? ' is-stuck' : ''}`}
+      className={`editor-tabs editor-tabs-shell${tabsStuck ? ' is-stuck' : ''}`}
       data-occludes={tabsStuck ? '' : undefined}
     >
       <div className="editor-tabs-bar">

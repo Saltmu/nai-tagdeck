@@ -1,5 +1,5 @@
 import { memo, useCallback, useState } from 'react';
-import type { PromptCategoryKey, TargetId, WorkTag, WorkspaceCategoryKey } from '../types';
+import type { CategoryKey, PromptCategoryKey, TargetId, WorkTag, WorkspaceCategoryKey } from '../types';
 import { categoryLabel } from '../lib/categories';
 import { WEIGHT_MAX, WEIGHT_MIN, WEIGHT_STEP, clampWeight, isNeutralWeight } from '../lib/prompt';
 import { highlightTag } from '../lib/tagSearch';
@@ -13,6 +13,8 @@ export interface MoveTargetOption {
   target: TargetId;
   category: PromptCategoryKey;
   label: string;
+  /** 集約カテゴリの選択肢である場合に、所属する内部カテゴリ一覧。 */
+  categories?: readonly CategoryKey[];
 }
 
 export interface MoveTargetGroup {

@@ -217,6 +217,18 @@ export const CategorySection = memo(function CategorySection({
 
   const moveTargets = useMemo<MoveTargetGroup[] | undefined>(() => {
     if (category === 'negative') return undefined;
+    const toMoveOption = (
+      optTarget: TargetId,
+      g: (typeof BASE_CATEGORY_GROUPS)[number],
+    ) => {
+      const memberDictCats = g.categories.filter((c): c is Exclude<PromptCategoryKey, 'unclassified'> => c !== 'unclassified');
+      return {
+        target: optTarget,
+        category: g.defaultCategory,
+        label: g.label,
+        ...(memberDictCats.length > 1 ? { categories: memberDictCats } : {}),
+      };
+    };
     const baseMoveGroups = [...BASE_CATEGORY_GROUPS, UNCLASSIFIED_CATEGORY_GROUP];
     const charMoveGroups = [...CHARACTER_CATEGORY_GROUPS, UNCLASSIFIED_CATEGORY_GROUP];
     const ownGroups = (target === BASE ? baseMoveGroups : charMoveGroups).filter(
@@ -227,7 +239,7 @@ export const CategorySection = memo(function CategorySection({
       {
         id: target,
         label: ownLabel,
-        options: ownGroups.map((g) => ({ target, category: g.defaultCategory, label: g.label })),
+        options: ownGroups.map((g) => toMoveOption(target, g)),
       },
     ];
     if (characters) {
@@ -235,7 +247,7 @@ export const CategorySection = memo(function CategorySection({
         groups.push({
           id: BASE,
           label: 'ベース',
-          options: baseMoveGroups.map((g) => ({ target: BASE, category: g.defaultCategory, label: g.label })),
+          options: baseMoveGroups.map((g) => toMoveOption(BASE, g)),
         });
       }
       for (const ch of characters) {
@@ -243,7 +255,7 @@ export const CategorySection = memo(function CategorySection({
         groups.push({
           id: ch.id,
           label: ch.label,
-          options: charMoveGroups.map((g) => ({ target: ch.id, category: g.defaultCategory, label: g.label })),
+          options: charMoveGroups.map((g) => toMoveOption(ch.id, g)),
         });
       }
     }

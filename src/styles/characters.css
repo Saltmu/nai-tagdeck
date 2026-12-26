@@ -13,7 +13,8 @@
 
 .editor-tabs {
   display: flex;
-  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
   margin-top: 0;
   padding: 0;
   border-bottom: 1px solid var(--border-subtle);
@@ -24,6 +25,12 @@
   background: var(--surface-overlay);
   backdrop-filter: blur(var(--blur-overlay));
   -webkit-backdrop-filter: blur(var(--blur-overlay));
+}
+
+.editor-tabs.editor-tabs-shell {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
 }
 
 /* 狭い画面では .app-main がスクロールコンテナ（ヘッダー直下から開始）になるため上端は 0 */

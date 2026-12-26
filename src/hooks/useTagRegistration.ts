@@ -12,6 +12,8 @@ export interface RegisterTagDraft {
   default_weight: number;
   /** 既存の辞書登録があり、明示的なカテゴリ変更がない場合は既存の辞書カテゴリを維持する。 */
   preserveExistingCategory?: boolean;
+  /** 集約カテゴリへの移動時、既存の辞書カテゴリがこのグループ内に含まれるなら維持する。 */
+  preserveCategoryWithin?: readonly CategoryKey[];
 }
 
 interface Options {
@@ -30,12 +32,20 @@ export function useTagRegistration({ entries, save, notify }: Options) {
       const key = normalize(draft.tag);
       const existing =
         entries.find((item) => normalize(item.tag) === key && item.category === draft.category) ??
+        (draft.preserveCategoryWithin
+          ? entries.find(
+              (item) => normalize(item.tag) === key && draft.preserveCategoryWithin!.includes(item.category),
+            )
+          : undefined) ??
         entries.find((item) => normalize(item.tag) === key);
+      const keepExistingCategory =
+        Boolean(draft.preserveExistingCategory) ||
+        Boolean(existing && draft.preserveCategoryWithin?.includes(existing.category));
       const entry: DictEntry = existing
         ? {
             ...existing,
             tag: draft.tag,
-            category: draft.preserveExistingCategory ? existing.category : draft.category,
+            category: keepExistingCategory ? existing.category : draft.category,
             alias: draft.alias,
             default_weight: draft.default_weight,
           }

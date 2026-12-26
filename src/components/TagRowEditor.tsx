@@ -102,12 +102,17 @@ export function TagRowEditor({
 
     if (saveToDict && onSaveDictionary) {
       setSaving(true);
+      const preserveCategoryWithin =
+        hasExplicitDictCategory && selectedMove?.categories && selectedMove.categories.length > 1
+          ? selectedMove.categories
+          : undefined;
       const dictErr = await onSaveDictionary({
         tag: draft.trim(),
         alias: aliasDraft.trim(),
         category: targetCategoryForDict,
         default_weight: tag.weight,
         ...(hasExplicitDictCategory ? {} : { preserveExistingCategory: true }),
+        ...(preserveCategoryWithin ? { preserveCategoryWithin } : {}),
       });
       setSaving(false);
       if (dictErr) {
