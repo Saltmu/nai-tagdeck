@@ -1,4 +1,4 @@
-/* ---- inpaint: マスクエディターモーダル & 参照パネル内セクション ---- */
+/* ---- inpaint: マスクエディターモーダル & 参照パネル内セクション (Precision Studio) ---- */
 .inpaint-panel-section {
   padding-top: 0.75rem;
   border-top: 1px solid var(--border-subtle);
@@ -43,13 +43,13 @@
   padding: 0;
   border: 0;
   border-radius: 0;
-  background: var(--surface-2);
+  background: var(--surface-sunken);
   color: var(--text);
   box-shadow: var(--shadow-pop);
 }
 
 .inpaint-dialog::backdrop {
-  background: var(--backdrop-strong, rgb(0 0 0 / 0.75));
+  background: var(--backdrop-strong, rgb(0 0 0 / 0.78));
 }
 
 .inpaint-shell {
@@ -57,7 +57,7 @@
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background: var(--surface-2);
+  background: var(--surface-sunken);
 }
 
 .inpaint-stage {
@@ -67,7 +67,7 @@
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background: var(--surface-2);
+  background: var(--surface-sunken);
   touch-action: none;
   user-select: none;
   cursor: crosshair;
@@ -87,7 +87,7 @@
   max-height: 100%;
   transform-origin: center;
   will-change: transform;
-  box-shadow: var(--shadow);
+  box-shadow: var(--shadow-card);
 }
 
 .inpaint-base-img {
@@ -128,6 +128,7 @@
 .inpaint-brush-preview {
   position: absolute;
   inset: 0;
+  /* ステージ内のローカル重なり */
   z-index: 2;
   overflow: hidden;
   pointer-events: none;
@@ -155,28 +156,31 @@
   top: 50%;
   left: 50%;
   padding: 0.15rem 0.55rem;
+  border: 1px solid var(--scrim-border);
   border-radius: var(--radius-pill);
-  background: var(--scrim-bg);
+  background: var(--scrim-surface);
   color: var(--scrim-text);
   font-size: var(--text-caption);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+  backdrop-filter: blur(8px);
 }
 
-/* 画像上に浮かせる操作オーバーレイ（余白は画像へのポインター操作を通す） */
+/* 画像上に浮かせるテーマ非連動ダークガラス操作オーバーレイ（余白は画像へのポインター操作を通す） */
 .inpaint-overlay-top {
   position: absolute;
   top: max(0.5rem, env(safe-area-inset-top));
   left: max(0.5rem, env(safe-area-inset-left));
   right: max(0.5rem, env(safe-area-inset-right));
+  /* ステージ前面のローカル重なり */
   z-index: 3;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 0.45rem;
   pointer-events: none;
-  transition: opacity 0.14s ease;
+  transition: opacity var(--motion-fast);
 }
 
 .inpaint-overlay-bottom {
@@ -184,13 +188,14 @@
   left: max(0.5rem, env(safe-area-inset-left));
   right: max(0.5rem, env(safe-area-inset-right));
   bottom: max(0.5rem, env(safe-area-inset-bottom));
+  /* ステージ前面のローカル重なり */
   z-index: 3;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 0.45rem;
   pointer-events: none;
-  transition: opacity 0.14s ease;
+  transition: opacity var(--motion-fast);
 }
 
 .inpaint-overlay-top.is-drawing,
@@ -210,26 +215,33 @@
   align-items: center;
   gap: 0.35rem;
   padding: 0.3rem 0.45rem;
-  border: 1px solid var(--overlay-border);
+  border: 1px solid var(--scrim-border);
   border-radius: var(--radius-lg);
-  background: color-mix(in srgb, var(--overlay-bg) 92%, transparent);
-  color: var(--overlay-text);
-  color-scheme: light;
+  background: var(--scrim-surface);
+  color: var(--scrim-text);
+  color-scheme: dark;
   backdrop-filter: blur(10px);
   box-shadow: var(--shadow-pop);
   max-width: 100%;
 }
 
+.inpaint-overlay-pill :focus-visible,
+.inpaint-settings-popover :focus-visible {
+  outline-color: var(--scrim-accent);
+}
+
 .inpaint-overlay-pill .btn:not(.btn-primary):not(.btn-danger),
 .inpaint-settings-popover .btn:not(.btn-primary):not(.btn-danger) {
-  background: var(--overlay-bg);
-  border-color: var(--overlay-border);
-  color: var(--overlay-text);
+  background: var(--scrim-control-bg);
+  border-color: var(--scrim-border);
+  color: var(--scrim-text);
 }
 
 .inpaint-overlay-pill .btn:not(.btn-primary):not(.btn-danger):hover:not(:disabled),
 .inpaint-settings-popover .btn:not(.btn-primary):not(.btn-danger):hover:not(:disabled) {
-  background: var(--overlay-bg-hover);
+  background: var(--scrim-control-hover);
+  border-color: var(--scrim-border);
+  color: var(--scrim-text);
 }
 
 .inpaint-overlay-pill .btn-danger {
@@ -257,7 +269,7 @@
   align-items: center;
   gap: 0.35rem;
   min-width: 0;
-  color: color-mix(in srgb, var(--overlay-text) 72%, transparent);
+  color: var(--scrim-muted);
   font-size: var(--text-caption);
   font-variant-numeric: tabular-nums;
 }
@@ -267,7 +279,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   max-width: 18ch;
-  color: var(--overlay-text);
+  color: var(--scrim-text);
   font-weight: 600;
 }
 
@@ -279,9 +291,9 @@
 .inpaint-resize-badge {
   flex: none;
   font-variant-numeric: tabular-nums;
-  background: var(--overlay-bg-hover);
-  color: var(--overlay-text);
-  border: 1px solid var(--overlay-border);
+  background: var(--scrim-control-bg);
+  color: var(--scrim-text);
+  border: 1px solid var(--scrim-border);
 }
 
 .inpaint-overlay-icon-btn {
@@ -291,12 +303,12 @@
   min-height: 34px;
   padding: 0;
   flex: none;
-  color: var(--overlay-text);
+  color: var(--scrim-text);
 }
 
 .inpaint-overlay-icon-btn:hover:not(:disabled) {
-  background: var(--overlay-bg-hover);
-  color: var(--overlay-text);
+  background: var(--scrim-control-hover);
+  color: var(--scrim-text);
 }
 
 .inpaint-overlay-icon-btn .icon {
@@ -318,13 +330,14 @@
 
 .inpaint-empty-hint {
   margin: 0;
-  padding: 0.3rem 0.7rem;
+  padding: 0.32rem 0.75rem;
+  border: 1px solid var(--scrim-border);
   border-radius: var(--radius-pill);
-  background: var(--scrim-bg);
+  background: var(--scrim-surface);
   color: var(--scrim-text);
   font-size: var(--text-caption);
   font-weight: 600;
-  backdrop-filter: blur(6px);
+  backdrop-filter: blur(8px);
 }
 
 .inpaint-toolbar {
@@ -346,9 +359,9 @@
   display: inline-flex;
   gap: 2px;
   padding: 2px;
-  border: 1px solid var(--overlay-border);
+  border: 1px solid var(--scrim-border);
   border-radius: var(--radius-md);
-  background: var(--overlay-bg-hover);
+  background: var(--scrim-control-bg);
 }
 
 .inpaint-tool-btn {
@@ -360,9 +373,10 @@
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
-  color: var(--overlay-text);
+  color: var(--scrim-text);
   cursor: pointer;
   touch-action: manipulation;
+  transition: background-color var(--motion-fast), color var(--motion-fast);
 }
 
 .inpaint-tool-btn .icon {
@@ -371,14 +385,14 @@
 }
 
 .inpaint-tool-btn:hover {
-  background: var(--overlay-bg);
-  color: var(--overlay-text);
+  background: var(--scrim-control-hover);
+  color: var(--scrim-text);
 }
 
 .inpaint-tool-btn[aria-checked='true'] {
-  background: var(--accent);
-  color: var(--accent-text);
-  box-shadow: var(--shadow);
+  background: var(--scrim-accent);
+  color: var(--swatch-dark-bg);
+  box-shadow: var(--shadow-card);
 }
 
 .inpaint-history-group,
@@ -401,14 +415,15 @@
 }
 
 .inpaint-overlay-pill .inpaint-settings-btn.is-open {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--accent-text);
+  border-color: var(--scrim-accent);
+  background: var(--scrim-accent-soft);
+  color: var(--scrim-accent);
 }
 
 .inpaint-overlay-pill .inpaint-settings-btn.is-open:hover:not(:disabled) {
-  background: var(--accent-hover);
-  border-color: var(--accent-hover);
+  background: var(--scrim-accent-soft);
+  border-color: var(--scrim-accent);
+  color: var(--scrim-accent);
 }
 
 .inpaint-settings-strength {
@@ -425,7 +440,7 @@
 }
 
 .inpaint-toolbar-label {
-  color: color-mix(in srgb, var(--overlay-text) 72%, transparent);
+  color: var(--scrim-muted);
   white-space: nowrap;
 }
 
@@ -433,13 +448,14 @@
   width: 96px;
   min-width: 68px;
   flex: 1;
+  accent-color: var(--scrim-accent);
 }
 
 .inpaint-toolbar-output {
   min-width: 3.2em;
   text-align: right;
   font-variant-numeric: tabular-nums;
-  color: var(--overlay-text);
+  color: var(--scrim-text);
 }
 
 .inpaint-zoom-step {
@@ -454,6 +470,7 @@
 
 .inpaint-settings-popover {
   pointer-events: auto;
+  /* インペイント下部オーバーレイ内のローカル重なり */
   z-index: 4;
   width: min(320px, 100%);
   max-height: min(58dvh, 360px);
@@ -462,19 +479,24 @@
   display: flex;
   flex-direction: column;
   gap: 0.6rem;
-  padding: 0.7rem 0.8rem;
-  border: 1px solid var(--overlay-border);
+  padding: 0.75rem 0.85rem;
+  border: 1px solid var(--scrim-border);
   border-radius: var(--radius-lg);
-  background: color-mix(in srgb, var(--overlay-bg) 96%, transparent);
-  color: var(--overlay-text);
-  color-scheme: light;
+  background: var(--scrim-surface-strong);
+  color: var(--scrim-text);
+  color-scheme: dark;
   backdrop-filter: blur(12px);
   box-shadow: var(--shadow-pop);
 }
 
 .inpaint-settings-popover label,
 .inpaint-settings-popover output {
-  color: var(--overlay-text);
+  color: var(--scrim-text);
+}
+
+.inpaint-settings-popover input[type='range'],
+.inpaint-settings-popover input[type='checkbox'] {
+  accent-color: var(--scrim-accent);
 }
 
 .inpaint-settings-head {
@@ -488,12 +510,12 @@
   margin: 0;
   font-size: var(--text-sm);
   font-weight: 700;
-  color: var(--overlay-text);
+  color: var(--scrim-text);
 }
 
 .inpaint-settings-divider {
   height: 1px;
-  background: var(--overlay-border);
+  background: var(--scrim-border);
 }
 
 .inpaint-settings-color-row {
@@ -516,29 +538,34 @@
   width: 32px;
   height: 32px;
   padding: 0;
-  border: 1px solid var(--overlay-border);
+  border: 1px solid var(--scrim-border);
   border-radius: var(--radius-sm);
-  background: var(--overlay-bg-hover);
+  background: var(--scrim-control-bg);
   cursor: pointer;
   touch-action: manipulation;
+  transition: background-color var(--motion-fast), border-color var(--motion-fast);
+}
+
+.inpaint-color-btn:hover {
+  background: var(--scrim-control-hover);
 }
 
 .inpaint-color-btn[aria-checked='true'] {
-  border-color: var(--accent);
-  background: var(--overlay-bg);
-  box-shadow: 0 0 0 2px var(--accent);
+  border-color: var(--scrim-accent);
+  background: var(--scrim-accent-soft);
+  box-shadow: 0 0 0 2px var(--scrim-accent);
 }
 
 .inpaint-color-swatch {
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  border: 1px solid var(--overlay-border);
+  border: 1px solid var(--scrim-border);
 }
 
 .inpaint-field-hint {
   margin: 0;
-  color: color-mix(in srgb, var(--overlay-text) 72%, transparent);
+  color: var(--scrim-muted);
 }
 
 .inpaint-check-field {
@@ -551,7 +578,7 @@
   align-items: center;
   gap: 0.5rem;
   font-size: var(--text-sm);
-  color: var(--overlay-text);
+  color: var(--scrim-text);
   cursor: pointer;
 }
 
@@ -589,7 +616,7 @@
     height: calc(100dvh - 1rem);
     max-height: calc(100dvh - 1rem);
     margin: auto;
-    border: 1px solid var(--border);
+    border: 1px solid var(--border-subtle);
     border-radius: var(--radius-lg);
   }
 }

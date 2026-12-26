@@ -342,10 +342,66 @@ describe('デザインガイド規約チェック', () => {
       expect(explicitDark, `dark ブロックに ${token} がありません`).toHaveProperty(token);
     }
 
-    // 既存画面の後方互換エイリアスが :root に維持されていること
-    for (const legacyToken of ['--bg', '--surface', '--surface-2', '--border', '--danger', '--weighted', '--radius', '--shadow']) {
-      expect(light, `:root に互換エイリアス ${legacyToken} がありません`).toHaveProperty(legacyToken);
+    const requiredScrimTokens = [
+      '--scrim-bg',
+      '--scrim-bg-hover',
+      '--scrim-surface',
+      '--scrim-surface-strong',
+      '--scrim-control-bg',
+      '--scrim-control-hover',
+      '--scrim-border',
+      '--scrim-text',
+      '--scrim-muted',
+      '--scrim-accent',
+      '--scrim-accent-soft',
+      '--scrim-danger',
+      '--scrim-danger-soft',
+      '--scrim-warn',
+      '--scrim-done-bg',
+      '--scrim-done-bg-hover',
+      '--scrim-done-border',
+    ];
+
+    for (const token of requiredScrimTokens) {
+      expect(light, `:root に画像上ダークガラストークン ${token} がありません`).toHaveProperty(token);
     }
+
+    // Phase 4 完了後、旧互換エイリアス・旧 --overlay-* が tokens.css に残っていないこと
+    const deprecatedTokens = [
+      '--bg',
+      '--surface',
+      '--surface-2',
+      '--border',
+      '--danger',
+      '--weighted',
+      '--radius',
+      '--shadow',
+      '--overlay-text',
+      '--overlay-bg',
+      '--overlay-bg-hover',
+      '--overlay-border',
+      '--overlay-done-text',
+      '--overlay-done-bg',
+      '--overlay-done-bg-hover',
+      '--overlay-done-border',
+    ];
+    for (const legacyToken of deprecatedTokens) {
+      expect(light, `:root に旧トークン ${legacyToken} が残っています`).not.toHaveProperty(legacyToken);
+    }
+  });
+
+  it('全 CSS ファイルに廃止済みの旧エイリアス・--overlay-* 参照が残っていない', () => {
+    const legacyRefRe = /var\(\s*--(bg|surface|surface-2|border|danger|weighted|radius|shadow|overlay-[a-z-]+)\s*[,)]/;
+    const violations: CssViolation[] = [];
+    for (const file of cssFiles) {
+      const css = fs.readFileSync(path.join(ROOT_DIR, file), 'utf8');
+      for (const decl of parseCssDeclarations(css)) {
+        if (legacyRefRe.test(decl.value)) {
+          violations.push({ file, line: decl.line, declaration: decl.raw });
+        }
+      }
+    }
+    expect(violations, formatViolations(violations)).toEqual([]);
   });
 
   it('@media (pointer: coarse) が touch.css 以外に存在しない', () => {

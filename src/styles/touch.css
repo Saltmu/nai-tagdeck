@@ -114,7 +114,21 @@
   .viewer-menu-item,
   .viewer-zoom-step,
   .viewer-zoom-reset-btn,
-  .viewer-safety-mini {
+  .viewer-safety-mini,
+  .viewer-safety-collapse-btn,
+  .viewer-safety-link,
+  .compare-header .btn,
+  .compare-flip-bar .btn,
+  .settings-nav-btn,
+  .safety-toggle,
+  .radio,
+  .theme-option,
+  .dict-pager .btn {
     min-height: 44px;
+  }
+
+  .compare-pane-actions .icon-btn {
+    width: 44px;
+    height: 44px;
   }
 }

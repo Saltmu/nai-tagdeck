@@ -10,6 +10,7 @@ interface Props {
   importDisabled?: boolean;
   /** 他タブから再読み込みされた回数。読み込み途中で増えたら保留中の確認を中止する。 */
   reloadCount?: number;
+  sectionId?: string;
 }
 
 interface PendingImport {
@@ -27,7 +28,7 @@ interface PendingImport {
 const RELOAD_ABORT_MESSAGE =
   '別のタブから最新データを読み込んだため、バックアップの読み込みを中止しました。もう一度選択してください';
 
-export function BackupCard({ getData, onImport, notify, importDisabled = false, reloadCount = 0 }: Props) {
+export function BackupCard({ getData, onImport, notify, importDisabled = false, reloadCount = 0, sectionId }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
   const [pending, setPending] = useState<PendingImport | null>(null);
@@ -156,7 +157,7 @@ export function BackupCard({ getData, onImport, notify, importDisabled = false, 
   };
 
   return (
-    <section className="card" aria-labelledby="backup-title">
+    <section id={sectionId} className="card settings-section" aria-labelledby="backup-title">
       <h2 id="backup-title" className="card-title">
         バックアップ
       </h2>

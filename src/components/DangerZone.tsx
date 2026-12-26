@@ -2,14 +2,15 @@ import { useId, useState } from 'react';
 
 interface Props {
   onReset: () => void;
+  sectionId?: string;
 }
 
-export function DangerZone({ onReset }: Props) {
+export function DangerZone({ onReset, sectionId }: Props) {
   const id = useId();
   const [confirming, setConfirming] = useState(false);
 
   return (
-    <section className="card danger-zone" aria-labelledby={`${id}-title`}>
+    <section id={sectionId} className="card settings-section danger-zone" aria-labelledby={`${id}-title`}>
       <h2 id={`${id}-title`} className="card-title">Dangerゾーン</h2>
       <p>このブラウザに保存されたすべての設定とデータを削除し、初期状態に戻します。</p>
       <p className="hint">

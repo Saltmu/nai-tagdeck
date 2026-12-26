@@ -72,172 +72,216 @@ export function SettingsView({
     onDisclaimerScrolled?.();
   }, [scrollToDisclaimer, onDisclaimerScrolled]);
 
+  const hasV5Usage = anlas?.subscription?.tier === 3 && Boolean(anlas.subscription.usage);
+  const navItems: Array<{ href: string; label: string }> = [
+    ...(hasV5Usage ? [{ href: '#v5-usage-section', label: 'V5 利用枠' }] : []),
+    ...(onOpenDictionary ? [{ href: '#dictionary-nav-section', label: 'タグ辞書' }] : []),
+    { href: '#appearance-section', label: '外観' },
+    { href: '#nsfw-check-section', label: '健全性チェック' },
+    { href: '#howto-section', label: '使い方' },
+    { href: '#token-section', label: 'トークン' },
+    { href: '#backup-section', label: 'バックアップ' },
+    { href: '#danger-section', label: 'Dangerゾーン' },
+    { href: '#oss-license-section', label: 'ライセンス・免責' },
+  ];
+
   return (
     <div className="settings">
-      <V5UsageCard anlas={anlas} />
-      {onOpenDictionary && (
-        <section className="card" aria-labelledby="dictionary-nav-title">
-          <div className="settings-nav-row">
-            <div>
-              <h2 id="dictionary-nav-title" className="card-title">タグ辞書</h2>
-              <p className="hint">
-                タグの登録・編集や CSV / JSON の入出力を行います
-                {dictionaryCount !== undefined ? `（現在 ${dictionaryCount}件）` : ''}。
-              </p>
-            </div>
-            <button type="button" className="btn settings-nav-btn" onClick={onOpenDictionary}>
-              <BookIcon />
-              <span>辞書を開く</span>
-              <NextIcon />
-            </button>
-          </div>
-        </section>
-      )}
-      <section className="card" aria-labelledby="appearance-title">
-        <h2 id="appearance-title" className="card-title">外観</h2>
-        <fieldset className="theme-picker">
-          <legend className="visually-hidden">外観テーマ</legend>
-          {THEME_OPTIONS.map((option) => (
-            <label key={option.value} className="theme-option">
-              <input
-                type="radio"
-                name="theme"
-                value={option.value}
-                checked={theme === option.value}
-                onChange={() => onThemeChange(option.value)}
-              />
-              <span className="theme-option-label">{option.label}</span>
-              <span className="theme-option-hint">{option.hint}</span>
-            </label>
+      <nav className="settings-toc" aria-label="設定セクション">
+        <p className="settings-toc-heading">設定</p>
+        <ul className="settings-toc-list">
+          {navItems.map((item) => (
+            <li key={item.href}>
+              <a className="settings-toc-link" href={item.href}>
+                {item.label}
+              </a>
+            </li>
           ))}
-        </fieldset>
-        <p className="hint">切り替えるとすぐに画面へ反映され、自動保存されます。システム連動は OS のライト／ダーク設定に合わせます。</p>
-      </section>
-      <section className="card" aria-labelledby="nsfw-check-title">
-        <h2 id="nsfw-check-title" className="card-title">健全性チェック（NSFW 判定）</h2>
-        <label className="safety-toggle">
-          <input
-            type="checkbox"
-            checked={nsfwCheckEnabled}
-            onChange={(e) => onNsfwCheckEnabledChange?.(e.target.checked)}
-          />
-          <span>画像の詳細画面を開いたときに自動判定する</span>
-        </label>
-        <fieldset className="theme-picker" disabled={!nsfwCheckEnabled}>
-          <legend className="visually-hidden">判定モデル</legend>
-          {NSFW_MODEL_OPTIONS.map((option) => (
-            <label key={option.id} className="theme-option">
-              <input
-                type="radio"
-                name="nsfw-model"
-                value={option.id}
-                checked={nsfwModel === option.id}
-                onChange={() => onNsfwModelChange?.(option.id)}
-              />
-              <span className="theme-option-label">{option.shortLabel}</span>
-              <span className="theme-option-hint">{option.hint}</span>
-            </label>
-          ))}
-        </fieldset>
-        <p className="hint">
-          生成画像は外部サーバーへ送信されず、ブラウザ内（TensorFlow.js / nsfwjs / nsfw-detector-android）だけで判定します。初回のみ各モデルのデータを読み込みます。
-        </p>
-      </section>
-      <section className="card" aria-label="使い方">
-        <h2 className="card-title">使い方</h2>
-        <div className="tutorial-entry">
-          <a
-            href={tutorialUrl({ view: 'chapters', from: 'howto' })}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="btn"
-            onClick={
-              onStartTutorial
-                ? (e) => {
-                    e.preventDefault();
-                    onStartTutorial({ showList: false });
-                  }
-                : undefined
-            }
-          >
-            操作チュートリアルを開く
-          </a>
-          <p className="hint">本番画面にガイドを重ねて、タグ編集からサンプル生成までをデータを変えずに体験できます。</p>
-        </div>
-        <div className="accordion-list">
-          <details className="accordion">
-            <summary>
-              初回案内をもう一度表示
-              <span className="accordion-summary">タグの例と辞書の読み込みを選び直せます</span>
-            </summary>
-            <div className="accordion-body">
-              <p className="hint">タグの例とタグ辞書の読み込みを選び直せます。辞書と保存済みプリセットは残ります。作業中のタグをタグの例で置き換える前には確認します。</p>
-              <button type="button" className="btn" disabled={firstRunDisabled} onClick={onShowFirstRun}>
-                初回案内をもう一度表示
+        </ul>
+      </nav>
+      <div className="settings-content">
+        <V5UsageCard anlas={anlas} sectionId="v5-usage-section" />
+        {onOpenDictionary && (
+          <section id="dictionary-nav-section" className="card settings-section" aria-labelledby="dictionary-nav-title">
+            <div className="settings-nav-row">
+              <div className="settings-nav-copy">
+                <div className="settings-nav-title-row">
+                  <h2 id="dictionary-nav-title" className="card-title">タグ辞書</h2>
+                  {dictionaryCount !== undefined && (
+                    <span className="lozenge tabular-nums">{dictionaryCount}件</span>
+                  )}
+                </div>
+                <p className="hint">
+                  タグの登録・編集や CSV / JSON の入出力を行います
+                  {dictionaryCount !== undefined ? `（現在 ${dictionaryCount}件）` : ''}。
+                </p>
+              </div>
+              <button type="button" className="btn btn-tonal settings-nav-btn" onClick={onOpenDictionary}>
+                <BookIcon />
+                <span>辞書を開く</span>
+                <NextIcon />
               </button>
             </div>
-          </details>
-          <details className="accordion">
-            <summary>
-              基本的な使い方
-              <span className="accordion-summary">辞書への登録から生成までの流れ</span>
-            </summary>
-            <div className="accordion-body">
-              <ol className="howto-steps">
-                <li>辞書にタグを登録し、編集画面でタグを組み合わせてプロンプトを作ります。</li>
-                <li>ネガティブプロンプトは専用の編集タブでタグとして編集できます。</li>
-                <li>生成画面で生成設定を確認して画像を生成します。生成にはこの画面の「トークン」設定が必要です。</li>
-                <li>気に入った組み合わせは、編集画面の「新しいプリセットとして保存」で名前を付けて残せます。プリセットを読み込んだ後の変更は「変更を上書き」で反映できます。</li>
-                <li>生成した画像は「PNGをダウンロード」で1枚ずつ、またはピン留めした画像を「ピン留めを ZIP 保存」でまとめて端末にダウンロードします。上限を超えると、新しく生成した画像を残し、既存の画像からピン留め以外・ダウンロード操作済み・古い順で削除されます（既存の画像がすべてピン留めのときは、ピン留め画像から同じ順で削除されます）。</li>
-              </ol>
-            </div>
-          </details>
-          <details className="accordion">
-            <summary>
-              自動保存の補足
-              <span className="accordion-summary">作業内容は自動保存されます。生成画像は保存されません</span>
-            </summary>
-            <div className="accordion-body">
-              <p className="hint">作業内容はこのブラウザに自動保存され、次回も続きから編集できます。</p>
-              <p className="hint">生成画像は自動保存されません。必要な画像はダウンロードしてください。ピン留めもタブを閉じると消えます。</p>
-              <p className="hint">辞書・プリセット・作業内容・設定を別の端末やサイトに移すときは、下の「バックアップを書き出す」を使います。</p>
-            </div>
-          </details>
-          <details className="accordion">
-            <summary>
-              通信先
-              <span className="accordion-summary">外部通信は NovelAI への生成時のみです</span>
-            </summary>
-            <div className="accordion-body">
-              <p className="hint">アプリ本体の読み込み・更新のための配信元への通信を除き、このツールの外部通信先は画像生成時のNovelAIのみです。生成時はプロンプト・生成設定・認証用トークンをブラウザからNovelAIへ直接送信します。辞書・プリセット・作業内容・設定はこのブラウザに保存し、このサイトのサーバーには送信しません。トークンもこのサイトのサーバーには送信しません。</p>
-            </div>
-          </details>
-        </div>
-      </section>
-      <TokenSettings token={token} notify={notify} anlas={anlas} />
-      <BackupCard
-        getData={getBackup}
-        onImport={onImportBackup}
-        notify={notify}
-        importDisabled={backupImportDisabled}
-        reloadCount={reloadCount}
-      />
-      <DangerZone onReset={onResetAll} />
-      <section className="card" aria-labelledby="oss-license-title">
-        <h2 id="oss-license-title" className="card-title">ライセンス（オープンソースソフトウェア）</h2>
-        <p className="hint">健全性チェック機能は以下のオープンソースソフトウェアを利用しています。判定結果は AI による目安であり、各 SNS の規約適合を保証するものではありません。</p>
-        <ul className="license-list">
-          <li><strong>infinitered/nsfwjs</strong> — MIT License (© Infinite Red, Inc.)</li>
-          <li><strong>nipunru/nsfw-detector-android</strong> — MIT License (© nipunru)</li>
-          <li><strong>TensorFlow.js</strong> — Apache License 2.0 (© Google LLC)</li>
-        </ul>
-      </section>
-      <section className="card" aria-labelledby="disclaimer-title">
-        <h2 id="disclaimer-title" className="card-title">免責事項</h2>
-        <p className="hint">本ツールはNovelAIの非公式ツールであり、NovelAIの運営元による提供・承認を受けたものではありません。動作や生成結果を保証するものではなく、NovelAIの仕様変更などにより利用できなくなる場合があります。</p>
-        <p className="hint">NovelAIの利用条件・料金・生成内容の取り扱いは、同サービスの規約や案内をご確認ください。利用に伴うデータの消失やその他の損害について、開発者は責任を負いかねます。ブラウザのデータ削除などで保存内容が失われる場合があるため、必要なデータはバックアップし、画像はダウンロードしてください。</p>
-        <p className="hint">健全性チェック（NSFW 判定）の数値は、ブラウザ上で動作する AI モデルによる推定値・参考値であり、正確性や完全性を保証するものではありません。構図や配色などにより健全な画像でも高い数値が出たり、逆に不適切な要素を見落としたりする場合があります。各 SNS・投稿サイト・プラットフォームの規約やガイドラインへの適合を保証するものではないため、画像の公開や利用の可否はご自身の判断と責任で行ってください。判定結果の利用によって生じた損害やアカウント制限等について、開発者は責任を負いかねます。</p>
-      </section>
+          </section>
+        )}
+        <section id="appearance-section" className="card settings-section" aria-labelledby="appearance-title">
+          <h2 id="appearance-title" className="card-title">外観</h2>
+          <fieldset className="theme-picker">
+            <legend className="visually-hidden">外観テーマ</legend>
+            {THEME_OPTIONS.map((option) => (
+              <label key={option.value} className="theme-option theme-option-visual">
+                <span className={`theme-swatch is-${option.value}`} aria-hidden="true">
+                  <span className="theme-swatch-bar" />
+                  <span className="theme-swatch-body">
+                    <span className="theme-swatch-pill" />
+                    <span className="theme-swatch-line" />
+                  </span>
+                </span>
+                <span className="theme-option-head">
+                  <input
+                    type="radio"
+                    name="theme"
+                    value={option.value}
+                    checked={theme === option.value}
+                    onChange={() => onThemeChange(option.value)}
+                  />
+                  <span className="theme-option-label">{option.label}</span>
+                </span>
+                <span className="theme-option-hint">{option.hint}</span>
+              </label>
+            ))}
+          </fieldset>
+          <p className="hint">切り替えるとすぐに画面へ反映され、自動保存されます。システム連動は OS のライト／ダーク設定に合わせます。</p>
+        </section>
+        <section id="nsfw-check-section" className="card settings-section" aria-labelledby="nsfw-check-title">
+          <h2 id="nsfw-check-title" className="card-title">健全性チェック（NSFW 判定）</h2>
+          <label className="safety-toggle">
+            <input
+              type="checkbox"
+              checked={nsfwCheckEnabled}
+              onChange={(e) => onNsfwCheckEnabledChange?.(e.target.checked)}
+            />
+            <span>画像の詳細画面を開いたときに自動判定する</span>
+          </label>
+          <fieldset className="theme-picker" disabled={!nsfwCheckEnabled}>
+            <legend className="visually-hidden">判定モデル</legend>
+            {NSFW_MODEL_OPTIONS.map((option) => (
+              <label key={option.id} className="theme-option">
+                <span className="theme-option-head">
+                  <input
+                    type="radio"
+                    name="nsfw-model"
+                    value={option.id}
+                    checked={nsfwModel === option.id}
+                    onChange={() => onNsfwModelChange?.(option.id)}
+                  />
+                  <span className="theme-option-label">{option.shortLabel}</span>
+                </span>
+                <span className="theme-option-hint">{option.hint}</span>
+              </label>
+            ))}
+          </fieldset>
+          <p className="hint">
+            生成画像は外部サーバーへ送信されず、ブラウザ内（TensorFlow.js / nsfwjs / nsfw-detector-android）だけで判定します。初回のみ各モデルのデータを読み込みます。
+          </p>
+        </section>
+        <section id="howto-section" className="card settings-section" aria-label="使い方">
+          <h2 className="card-title">使い方</h2>
+          <div className="tutorial-entry">
+            <a
+              href={tutorialUrl({ view: 'chapters', from: 'howto' })}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn btn-tonal"
+              onClick={
+                onStartTutorial
+                  ? (e) => {
+                      e.preventDefault();
+                      onStartTutorial({ showList: false });
+                    }
+                  : undefined
+              }
+            >
+              操作チュートリアルを開く
+            </a>
+            <p className="hint">本番画面にガイドを重ねて、タグ編集からサンプル生成までをデータを変えずに体験できます。</p>
+          </div>
+          <div className="accordion-list">
+            <details className="accordion">
+              <summary>
+                初回案内をもう一度表示
+                <span className="accordion-summary">タグの例と辞書の読み込みを選び直せます</span>
+              </summary>
+              <div className="accordion-body">
+                <p className="hint">タグの例とタグ辞書の読み込みを選び直せます。辞書と保存済みプリセットは残ります。作業中のタグをタグの例で置き換える前には確認します。</p>
+                <button type="button" className="btn" disabled={firstRunDisabled} onClick={onShowFirstRun}>
+                  初回案内をもう一度表示
+                </button>
+              </div>
+            </details>
+            <details className="accordion">
+              <summary>
+                基本的な使い方
+                <span className="accordion-summary">辞書への登録から生成までの流れ</span>
+              </summary>
+              <div className="accordion-body">
+                <ol className="howto-steps">
+                  <li>辞書にタグを登録し、編集画面でタグを組み合わせてプロンプトを作ります。</li>
+                  <li>ネガティブプロンプトは専用の編集タブでタグとして編集できます。</li>
+                  <li>生成画面で生成設定を確認して画像を生成します。生成にはこの画面の「トークン」設定が必要です。</li>
+                  <li>気に入った組み合わせは、編集画面の「新しいプリセットとして保存」で名前を付けて残せます。プリセットを読み込んだ後の変更は「変更を上書き」で反映できます。</li>
+                  <li>生成した画像は「PNGをダウンロード」で1枚ずつ、またはピン留めした画像を「ピン留めを ZIP 保存」でまとめて端末にダウンロードします。上限を超えると、新しく生成した画像を残し、既存の画像からピン留め以外・ダウンロード操作済み・古い順で削除されます（既存の画像がすべてピン留めのときは、ピン留め画像から同じ順で削除されます）。</li>
+                </ol>
+              </div>
+            </details>
+            <details className="accordion">
+              <summary>
+                自動保存の補足
+                <span className="accordion-summary">作業内容は自動保存されます。生成画像は保存されません</span>
+              </summary>
+              <div className="accordion-body">
+                <p className="hint">作業内容はこのブラウザに自動保存され、次回も続きから編集できます。</p>
+                <p className="hint">生成画像は自動保存されません。必要な画像はダウンロードしてください。ピン留めもタブを閉じると消えます。</p>
+                <p className="hint">辞書・プリセット・作業内容・設定を別の端末やサイトに移すときは、下の「バックアップを書き出す」を使います。</p>
+              </div>
+            </details>
+            <details className="accordion">
+              <summary>
+                通信先
+                <span className="accordion-summary">外部通信は NovelAI への生成時のみです</span>
+              </summary>
+              <div className="accordion-body">
+                <p className="hint">アプリ本体の読み込み・更新のための配信元への通信を除き、このツールの外部通信先は画像生成時のNovelAIのみです。生成時はプロンプト・生成設定・認証用トークンをブラウザからNovelAIへ直接送信します。辞書・プリセット・作業内容・設定はこのブラウザに保存し、このサイトのサーバーには送信しません。トークンもこのサイトのサーバーには送信しません。</p>
+              </div>
+            </details>
+          </div>
+        </section>
+        <TokenSettings token={token} notify={notify} anlas={anlas} sectionId="token-section" />
+        <BackupCard
+          getData={getBackup}
+          onImport={onImportBackup}
+          notify={notify}
+          importDisabled={backupImportDisabled}
+          reloadCount={reloadCount}
+          sectionId="backup-section"
+        />
+        <DangerZone onReset={onResetAll} sectionId="danger-section" />
+        <section id="oss-license-section" className="card settings-section" aria-labelledby="oss-license-title">
+          <h2 id="oss-license-title" className="card-title">ライセンス（オープンソースソフトウェア）</h2>
+          <p className="hint">健全性チェック機能は以下のオープンソースソフトウェアを利用しています。判定結果は AI による目安であり、各 SNS の規約適合を保証するものではありません。</p>
+          <ul className="license-list">
+            <li><strong>infinitered/nsfwjs</strong> — MIT License (© Infinite Red, Inc.)</li>
+            <li><strong>nipunru/nsfw-detector-android</strong> — MIT License (© nipunru)</li>
+            <li><strong>TensorFlow.js</strong> — Apache License 2.0 (© Google LLC)</li>
+          </ul>
+        </section>
+        <section id="disclaimer-section" className="card settings-section" aria-labelledby="disclaimer-title">
+          <h2 id="disclaimer-title" className="card-title">免責事項</h2>
+          <p className="hint">本ツールはNovelAIの非公式ツールであり、NovelAIの運営元による提供・承認を受けたものではありません。動作や生成結果を保証するものではなく、NovelAIの仕様変更などにより利用できなくなる場合があります。</p>
+          <p className="hint">NovelAIの利用条件・料金・生成内容の取り扱いは、同サービスの規約や案内をご確認ください。利用に伴うデータの消失やその他の損害について、開発者は責任を負いかねます。ブラウザのデータ削除などで保存内容が失われる場合があるため、必要なデータはバックアップし、画像はダウンロードしてください。</p>
+          <p className="hint">健全性チェック（NSFW 判定）の数値は、ブラウザ上で動作する AI モデルによる推定値・参考値であり、正確性や完全性を保証するものではありません。構図や配色などにより健全な画像でも高い数値が出たり、逆に不適切な要素を見落としたりする場合があります。各 SNS・投稿サイト・プラットフォームの規約やガイドラインへの適合を保証するものではないため、画像の公開や利用の可否はご自身の判断と責任で行ってください。判定結果の利用によって生じた損害やアカウント制限等について、開発者は責任を負いかねます。</p>
+        </section>
+      </div>
     </div>
   );
 }

@@ -12,6 +12,7 @@ interface Props {
   anlas?: AnlasState;
   notify: (message: string) => void;
   onStartTutorial?: (scene?: TutorialSceneId) => void;
+  sectionId?: string;
 }
 
 const STORAGE_LABEL: Record<TokenStorage, string> = {
@@ -19,7 +20,7 @@ const STORAGE_LABEL: Record<TokenStorage, string> = {
   local: 'このブラウザに保存（次回も使える）',
 };
 
-export function TokenSettings({ token, anlas, notify, onStartTutorial }: Props) {
+export function TokenSettings({ token, anlas, notify, onStartTutorial, sectionId }: Props) {
   const id = useId();
   const dialogs = useDialogs();
   const [input, setInput] = useState('');
@@ -53,14 +54,16 @@ export function TokenSettings({ token, anlas, notify, onStartTutorial }: Props) 
   };
 
   return (
-    <section className="card" aria-labelledby={`${id}-title`}>
+    <section id={sectionId} className="card settings-section" aria-labelledby={`${id}-title`}>
       <h2 id={`${id}-title`} className="card-title">
         NovelAI のトークン
       </h2>
       <p className="token-status">
         {token.token ? (
           <>
-            設定済み <code>{maskToken(token.token)}</code>（{STORAGE_LABEL[token.storage]}）
+            <span className="lozenge lozenge-success">設定済み</span>
+            <code>{maskToken(token.token)}</code>
+            <span className="token-storage-note">（{STORAGE_LABEL[token.storage]}）</span>
             <button
               type="button"
               className="btn btn-small btn-danger"
@@ -70,7 +73,7 @@ export function TokenSettings({ token, anlas, notify, onStartTutorial }: Props) 
             </button>
           </>
         ) : (
-          '未設定'
+          <span className="lozenge">未設定</span>
         )}
       </p>
 
