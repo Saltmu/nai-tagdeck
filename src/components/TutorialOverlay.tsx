@@ -248,17 +248,13 @@ export function TutorialOverlay({
     return () => document.removeEventListener('click', onClick, true);
   }, [step.id, onEditButtonClick]);
 
-  // Escape でチュートリアル終了、Tab/Shift+Tab は練習対象とガイド内に閉じ込める
+  // Tab/Shift+Tab は capture フェーズで練習対象とガイド内に閉じ込める。
+  // Escape は内側メニュー等が先に消費できるよう bubble フェーズで扱う。
   useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      // 確認ダイアログ等のネイティブモーダル表示中は、ダイアログ自身の Tab / Escape 操作を妨げない
-      if (document.querySelector('dialog[open]')) return;
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        onClose();
-        return;
-      }
+    const onTabKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Tab') return;
+      // 確認ダイアログ等のネイティブモーダル表示中は、ダイアログ自身の Tab 操作を妨げない
+      if (document.querySelector('dialog[open]')) return;
       const allowed = getAllowedFocusables(overlayRootRef.current, step);
       if (allowed.length === 0) {
         e.preventDefault();
@@ -275,8 +271,18 @@ export function TutorialOverlay({
         allowed[nextIndex]?.focus();
       }
     };
-    window.addEventListener('keydown', onKeyDown, true);
-    return () => window.removeEventListener('keydown', onKeyDown, true);
+    const onEscapeKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      if (document.querySelector('dialog[open]')) return;
+      e.preventDefault();
+      onClose();
+    };
+    window.addEventListener('keydown', onTabKeyDown, true);
+    window.addEventListener('keydown', onEscapeKeyDown);
+    return () => {
+      window.removeEventListener('keydown', onTabKeyDown, true);
+      window.removeEventListener('keydown', onEscapeKeyDown);
+    };
   }, [onClose, step]);
 
   // オーバーレイ開始時やステップ切替時にフォーカスが背面（inert 等）に残っていたらガイド内へ移す

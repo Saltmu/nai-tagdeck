@@ -6,6 +6,7 @@ import App from '../src/App';
 import { DialogProvider } from '../src/components/Dialogs';
 import { getKV, listEntries, setKV } from '../src/lib/db';
 import { requestImages } from '../src/lib/novelai';
+import { WORKBENCH_SPLIT_STORAGE_KEY } from '../src/hooks/useWorkbenchSplit';
 
 vi.mock('../src/lib/db', () => ({ getKV: vi.fn(), listEntries: vi.fn(), setKV: vi.fn() }));
 vi.mock('../src/lib/novelai', async (importOriginal) => ({
@@ -242,14 +243,14 @@ it('isolates undo/redo, settings, generation, and DB writes during tutorial and 
   expect(container.textContent).toContain('チュートリアル中は精密参照・インペイントの操作は無効です');
 
   // スプリッターのダブルクリックでも本番レイアウト設定（localStorage）を書き換えない
-  localStorage.setItem('nai-tagdeck.workbench-ratio', '0.45');
+  localStorage.setItem(WORKBENCH_SPLIT_STORAGE_KEY, '0.45');
   const splitter = container.querySelector<HTMLElement>('.workbench-splitter');
   expect(splitter?.getAttribute('aria-disabled')).toBe('true');
   await act(async () => {
     splitter?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
   });
   await flush();
-  expect(localStorage.getItem('nai-tagdeck.workbench-ratio')).toBe('0.45');
+  expect(localStorage.getItem(WORKBENCH_SPLIT_STORAGE_KEY)).toBe('0.45');
 
   // 練習生成しても実 API は呼ばれない
   const generateBtn = container.querySelector<HTMLButtonElement>('.generate-bar .btn-primary');
