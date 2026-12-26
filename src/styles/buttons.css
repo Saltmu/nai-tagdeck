@@ -55,7 +55,7 @@
 }
 
 .btn-tonal:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--accent) 20%, transparent);
+  background: color-mix(in srgb, var(--accent) 14%, var(--surface-default));
   border-color: var(--accent);
 }
 

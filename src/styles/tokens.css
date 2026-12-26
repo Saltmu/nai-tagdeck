@@ -153,11 +153,11 @@
     --border-default: rgb(226 232 240 / 0.14);
     --border-strong: rgb(226 232 240 / 0.24);
 
-    --accent: #8592ff;
-    --accent-hover: #9ba6ff;
+    --accent: #94a0ff;
+    --accent-hover: #aab4ff;
     --accent-text: #0e1016;
-    --accent-soft: rgb(133 146 255 / 0.16);
-    --accent-border: rgb(133 146 255 / 0.36);
+    --accent-soft: #1f2540;
+    --accent-border: rgb(148 160 255 / 0.36);
 
     --status-weight: #f6ad55;
     --status-weight-soft: rgb(246 173 85 / 0.16);
@@ -175,9 +175,9 @@
     --status-info-soft: rgb(56 189 248 / 0.15);
     --status-info-border: rgb(56 189 248 / 0.32);
 
-    --status-ref: #c084fc;
-    --status-ref-soft: rgb(192 132 252 / 0.16);
-    --status-ref-border: rgb(192 132 252 / 0.34);
+    --status-ref: #cb9aff;
+    --status-ref-soft: rgb(203 154 255 / 0.16);
+    --status-ref-border: rgb(203 154 255 / 0.34);
 
     --toast-bg: #eaedf5;
     --toast-text: #0e1016;
@@ -210,11 +210,11 @@
   --border-default: rgb(226 232 240 / 0.14);
   --border-strong: rgb(226 232 240 / 0.24);
 
-  --accent: #8592ff;
-  --accent-hover: #9ba6ff;
+  --accent: #94a0ff;
+  --accent-hover: #aab4ff;
   --accent-text: #0e1016;
-  --accent-soft: rgb(133 146 255 / 0.16);
-  --accent-border: rgb(133 146 255 / 0.36);
+  --accent-soft: #1f2540;
+  --accent-border: rgb(148 160 255 / 0.36);
 
   --status-weight: #f6ad55;
   --status-weight-soft: rgb(246 173 85 / 0.16);
@@ -232,9 +232,9 @@
   --status-info-soft: rgb(56 189 248 / 0.15);
   --status-info-border: rgb(56 189 248 / 0.32);
 
-  --status-ref: #c084fc;
-  --status-ref-soft: rgb(192 132 252 / 0.16);
-  --status-ref-border: rgb(192 132 252 / 0.34);
+  --status-ref: #cb9aff;
+  --status-ref-soft: rgb(203 154 255 / 0.16);
+  --status-ref-border: rgb(203 154 255 / 0.34);
 
   --toast-bg: #eaedf5;
   --toast-text: #0e1016;
