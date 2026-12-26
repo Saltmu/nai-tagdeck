@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Dispatch } from 'react';
+import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type RefObject } from 'react';
 import type { CategoryKey, DictEntry, PromptCategoryKey, TagGroups, TargetId, WeightSyntax, WorkTag, WorkspaceCategoryKey } from '../types';
 import { BASE, type WorkspaceAction } from '../lib/workspace';
 import {
@@ -66,6 +66,10 @@ interface Props {
   characters?: readonly { id: string; label: string }[];
   /** Editor から共有される正規化タグ名→エイリアス一覧の索引。 */
   aliasMap?: ReadonlyMap<string, readonly string[]>;
+  /** 条件付き表示のセクション（未分類など）で親側から入力中ドラフトを保持したいときの参照。 */
+  draftRef?: RefObject<TagInputDraft>;
+  /** 入力欄の未確定ドラフト有無が変わったときの通知。 */
+  onDraftPresenceChange?: (hasDraft: boolean) => void;
 }
 
 export const CategorySection = memo(function CategorySection({
@@ -92,6 +96,8 @@ export const CategorySection = memo(function CategorySection({
   suggestedCategories,
   characters,
   aliasMap,
+  draftRef: externalDraftRef,
+  onDraftPresenceChange,
 }: Props) {
   const [open, toggleOpen] = useCategoryOpen(target, category);
   const [sorting, setSorting] = useState(false);
@@ -127,7 +133,8 @@ export const CategorySection = memo(function CategorySection({
   const [suggesting, setSuggesting] = useState(false);
   const canSort = allItems.length > 1;
   const listRef = useRef<HTMLUListElement>(null);
-  const draftRef = useRef<TagInputDraft>({ text: '', picked: null });
+  const internalDraftRef = useRef<TagInputDraft>({ text: '', picked: null });
+  const draftRef = externalDraftRef ?? internalDraftRef;
   const itemsRef = useRef(allItems);
   const tagsByCategoryRef = useRef(tagsByCategory);
   useLayoutEffect(() => {
@@ -622,6 +629,7 @@ export const CategorySection = memo(function CategorySection({
               onExpandedChange={setSuggesting}
               interactions={interactions}
               draftRef={draftRef}
+              onDraftPresenceChange={onDraftPresenceChange}
               onAdd={handleAdd}
               onPick={isGrouped ? handlePick : undefined}
               onAddMany={handleAddMany}

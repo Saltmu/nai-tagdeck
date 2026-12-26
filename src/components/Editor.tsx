@@ -24,6 +24,7 @@ import { normalize } from '../lib/tagText';
 import { pairedInteraction } from '../lib/interaction';
 import { DEFAULT_GENERATION, type GenerationSettings } from '../lib/generation';
 import { CategorySection } from './CategorySection';
+import type { TagInputDraft } from './TagInput';
 import { NegativePane } from './NegativePane';
 import { CharacterCard } from './CharacterCard';
 import type { PeerCharacterCenter } from './CharacterCenterPicker';
@@ -173,6 +174,10 @@ export function Editor({
   );
   const paneTarget = negativeSelected ? NEGATIVE : active?.id ?? BASE;
   const promptCategories = active ? CHARACTER_CATEGORY_KEYS : PROMPT_CATEGORY_KEYS;
+  const baseUnclassifiedDraftRef = useRef<TagInputDraft>({ text: '', picked: null });
+  const [baseUnclassifiedHasDraft, setBaseUnclassifiedHasDraft] = useState(false);
+  const showBaseUnclassified = workspace.base.unclassified.length > 0 || baseUnclassifiedHasDraft;
+
   const paneOpenKeys = useMemo<readonly WorkspaceCategoryKey[]>(() => {
     if (negativeSelected) return ['negative'];
     if (active) {
@@ -180,15 +185,15 @@ export function Editor({
       return active.tags.unclassified.length > 0 ? [...keys, 'unclassified'] : keys;
     }
     const keys = BASE_CATEGORY_GROUPS.map((g) => g.id);
-    return workspace.base.unclassified.length > 0 ? [...keys, 'unclassified'] : keys;
-  }, [negativeSelected, active, workspace.base.unclassified.length]);
+    return showBaseUnclassified ? [...keys, 'unclassified'] : keys;
+  }, [negativeSelected, active, showBaseUnclassified]);
 
   const baseGroups = useMemo(
     () =>
-      workspace.base.unclassified.length > 0
+      showBaseUnclassified
         ? [...BASE_CATEGORY_GROUPS, UNCLASSIFIED_CATEGORY_GROUP]
         : BASE_CATEGORY_GROUPS,
-    [workspace.base.unclassified.length],
+    [showBaseUnclassified],
   );
 
   const aliasMap = useMemo(() => buildTagAliasMap(dictionary.entries), [dictionary.entries]);
@@ -321,6 +326,8 @@ export function Editor({
                 filter={tagFilter}
                 characters={characterTargets}
                 aliasMap={aliasMap}
+                draftRef={group.id === 'unclassified' ? baseUnclassifiedDraftRef : undefined}
+                onDraftPresenceChange={group.id === 'unclassified' ? setBaseUnclassifiedHasDraft : undefined}
               />
             ))}
           </div>

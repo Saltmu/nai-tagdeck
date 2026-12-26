@@ -3,7 +3,11 @@ import { act, useReducer } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CategorySection } from '../src/components/CategorySection';
+import { CharacterCard } from '../src/components/CharacterCard';
 import { DialogProvider } from '../src/components/Dialogs';
+import { Editor } from '../src/components/Editor';
+import type { Dictionary } from '../src/hooks/useDictionary';
+import type { PresetStore } from '../src/hooks/usePresets';
 import { useTagRegistration } from '../src/hooks/useTagRegistration';
 import { useTagUndo } from '../src/hooks/useTagUndo';
 import {
@@ -16,6 +20,15 @@ import { BASE, emptyGroups, emptyWorkspace, normalizeWorkspace, workspaceReducer
 import type { DictEntry, WorkTag, Workspace } from '../src/types';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+class ResizeObserverStub {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+}
+if (!('ResizeObserver' in globalThis)) {
+  Object.assign(globalThis, { ResizeObserver: ResizeObserverStub });
+}
 
 function makeTag(id: string, tag: string, opts: Partial<WorkTag> = {}): WorkTag {
   return { id, tag, enabled: true, weight: 1, ...opts };
@@ -582,5 +595,132 @@ describe('カテゴリ集約と集約カード内操作', () => {
     expect(savedEntries).toHaveLength(1);
     expect(savedEntries[0]!.category).toBe('style');
     expect(savedEntries[0]!.alias).toBe('水彩画 すいさいが');
+  });
+
+  it('ターゲット間移動時の重複IDを新規採番で解消し、未分類の入力ドラフトは最後のタグ移動・削除後も保持される', async () => {
+    // 1) キャラとベースで同一 ID を持つ状態でキャラ→ベースへ移動すると、移動先で新規 ID を採番し衝突しない
+    const restored = normalizeWorkspace({
+      base: { appearance: [{ id: 'shared-1', tag: 'blue eyes', enabled: true, weight: 1 }] },
+      characters: [
+        {
+          id: 'c1',
+          name: 'キャラ1',
+          enabled: true,
+          tags: { subject: [{ id: 'shared-1', tag: 'girl', enabled: true, weight: 1 }] },
+        },
+      ],
+      negative: [],
+    });
+    const moved = workspaceReducer(restored, {
+      type: 'moveTag',
+      fromTarget: 'c1',
+      fromCategory: 'subject',
+      id: 'shared-1',
+      toTarget: BASE,
+      toCategory: 'subject',
+    });
+    expect(moved.base.appearance[0]!.id).toBe('shared-1');
+    expect(moved.base.subject[0]!.tag).toBe('girl');
+    expect(moved.base.subject[0]!.id).not.toBe('shared-1');
+    // その後に subject→appearance へ並べ替えても両行が別 ID を保つ
+    const sorted = workspaceReducer(moved, {
+      type: 'moveTag',
+      fromTarget: BASE,
+      fromCategory: 'subject',
+      id: moved.base.subject[0]!.id,
+      toTarget: BASE,
+      toCategory: 'appearance',
+      index: 1,
+      preserveDuplicate: true,
+    });
+    expect(sorted.base.appearance).toHaveLength(2);
+    expect(new Set(sorted.base.appearance.map((t) => t.id)).size).toBe(2);
+
+    // 3) ベース・キャラ両方で、未分類の入力欄にドラフトがある状態で最後の未分類タグを削除しても入力内容が失われない
+    const emptyDict: Dictionary = {
+      entries: [],
+      loaded: true,
+      error: null,
+      save: async () => {},
+      saveMany: async () => {},
+      remove: async () => {},
+      importEntries: async () => 0,
+      restoreInitial: async () => 0,
+    };
+    const emptyPresets: PresetStore = {
+      presets: [],
+      persistence: [],
+      setPresets: () => {},
+      activeId: null,
+      setActiveId: () => {},
+    };
+    const wsEditor: Workspace = emptyWorkspace();
+    wsEditor.base.unclassified = [makeTag('u1', 'mystery tag')];
+    function EditorHarness() {
+      const [ws, dispatch] = useReducer(workspaceReducer, wsEditor);
+      return (
+        <DialogProvider>
+          <Editor
+            workspace={ws}
+            dispatch={dispatch}
+            loaded
+            dictionary={emptyDict}
+            syntax="numeric"
+            onCopy={vi.fn()}
+            notify={vi.fn()}
+            presets={emptyPresets}
+            characterNegative=""
+            onCharacterNegativeChange={vi.fn()}
+            shown
+          />
+        </DialogProvider>
+      );
+    }
+    await act(async () => root.render(<EditorHarness />));
+    const unclSection = () => container.querySelector<HTMLElement>('section[data-category="unclassified"]');
+    const unclInput = () => unclSection()!.querySelector<HTMLInputElement>('.tag-input input')!;
+    const setVal = (input: HTMLInputElement, value: string) => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+      setter.call(input, value);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    await act(async () => setVal(unclInput(), 'draft tag'));
+    await act(async () => unclSection()!.querySelector<HTMLButtonElement>('button[aria-label="mystery tag を削除"]')!.click());
+    expect(unclSection()).not.toBeNull();
+    expect(unclInput().value).toBe('draft tag');
+    // ドラフトを空にすれば未分類セクションが隠れる
+    await act(async () => setVal(unclInput(), ''));
+    expect(unclSection()).toBeNull();
+
+    // キャラカード側でも同様
+    const wsChar: Workspace = emptyWorkspace();
+    wsChar.characters = [
+      { id: 'c1', name: 'キャラ1', enabled: true, tags: { ...emptyGroups(), unclassified: [makeTag('cu1', 'char mystery')] } },
+    ];
+    function CharHarness() {
+      const [ws, dispatch] = useReducer(workspaceReducer, wsChar);
+      return (
+        <DialogProvider>
+          <CharacterCard
+            character={ws.characters[0]!}
+            index={0}
+            count={1}
+            dispatch={dispatch}
+            entries={[]}
+            syntax="numeric"
+            isKnown={() => false}
+            onCopy={vi.fn()}
+            notify={vi.fn()}
+            sharedNegative=""
+            enabledCount={1}
+          />
+        </DialogProvider>
+      );
+    }
+    await act(async () => root.render(<CharHarness />));
+    await act(async () => setVal(unclInput(), 'char draft'));
+    await act(async () => unclSection()!.querySelector<HTMLButtonElement>('button[aria-label="char mystery を削除"]')!.click());
+    expect(unclSection()).not.toBeNull();
+    expect(unclInput().value).toBe('char draft');
   });
 });

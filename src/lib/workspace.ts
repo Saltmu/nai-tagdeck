@@ -347,15 +347,19 @@ function moveTagBetweenGroups(
     });
   }
   const nextSource = sourceList.filter((t) => t.id !== tag.id);
+  const idCollidesInTarget =
+    fromTarget !== toTarget &&
+    toKeys.some((cat) => (tagsOf(state, toTarget, cat) ?? []).some((t) => t.id === tag.id));
+  const movedTag = idCollidesInTarget ? { ...tag, id: newId() } : tag;
   let nextDest: WorkTag[];
   if (exists) {
     nextDest = destList;
   } else if (index !== undefined) {
     const insertAt = Math.min(Math.max(index, 0), destList.length);
     nextDest = [...destList];
-    nextDest.splice(insertAt, 0, tag);
+    nextDest.splice(insertAt, 0, movedTag);
   } else {
-    nextDest = [...destList, tag];
+    nextDest = [...destList, movedTag];
   }
 
   if (fromTarget === toTarget) {

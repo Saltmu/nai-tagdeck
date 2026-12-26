@@ -1,4 +1,4 @@
-import type { Dispatch } from 'react';
+import { useRef, useState, type Dispatch } from 'react';
 import type { Character, DictEntry, WeightSyntax } from '../types';
 import type { TagFilter } from '../lib/tagSearch';
 import { displayedCharacterName, type WorkspaceAction } from '../lib/workspace';
@@ -10,6 +10,7 @@ import {
 import { MAX_CHARACTERS, MAX_ENABLED_CHARACTERS } from '../lib/characterLimits';
 import { buildPrompt } from '../lib/prompt';
 import { CategorySection } from './CategorySection';
+import type { TagInputDraft } from './TagInput';
 import type { RegisterTagDraft } from '../hooks/useTagRegistration';
 import { CharacterCenterPicker, type PeerCharacterCenter } from './CharacterCenterPicker';
 import { NumberField } from './NumberField';
@@ -92,8 +93,10 @@ export function CharacterCard({
     }
   };
 
+  const unclassifiedDraftRef = useRef<TagInputDraft>({ text: '', picked: null });
+  const [unclassifiedHasDraft, setUnclassifiedHasDraft] = useState(false);
   const characterGroups =
-    tags.unclassified.length > 0
+    tags.unclassified.length > 0 || unclassifiedHasDraft
       ? [...CHARACTER_CATEGORY_GROUPS, UNCLASSIFIED_CATEGORY_GROUP]
       : CHARACTER_CATEGORY_GROUPS;
 
@@ -265,6 +268,8 @@ export function CharacterCard({
             filter={filter}
             characters={characterTargets}
             aliasMap={aliasMap}
+            draftRef={group.id === 'unclassified' ? unclassifiedDraftRef : undefined}
+            onDraftPresenceChange={group.id === 'unclassified' ? setUnclassifiedHasDraft : undefined}
           />
         ))}
       </div>

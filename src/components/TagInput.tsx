@@ -29,9 +29,11 @@ interface Props {
   interactions?: boolean;
   /** カテゴリを閉じてアンマウントしても入力中の文字列と動作接頭辞を保持するための参照。 */
   draftRef?: RefObject<TagInputDraft>;
+  /** 入力中の未確定ドラフト有無が変わったときの通知。 */
+  onDraftPresenceChange?: (hasDraft: boolean) => void;
 }
 
-export function TagInput({ category, categories, label, placeholder, entries, onAdd, onAddMany, onPick, onExpandedChange, interactions, draftRef }: Props) {
+export function TagInput({ category, categories, label, placeholder, entries, onAdd, onAddMany, onPick, onExpandedChange, interactions, draftRef, onDraftPresenceChange }: Props) {
   const [text, setText] = useState(() => draftRef?.current.text ?? '');
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
@@ -93,6 +95,7 @@ export function TagInput({ category, categories, label, placeholder, entries, on
 
   const updateDraft = (nextText: string, nextPicked: Interaction | null) => {
     if (draftRef) draftRef.current = { text: nextText, picked: nextPicked };
+    onDraftPresenceChange?.(nextText.length > 0 || nextPicked !== null);
     setText(nextText);
     setPicked(nextPicked);
   };
@@ -171,9 +174,7 @@ export function TagInput({ category, categories, label, placeholder, entries, on
           enterKeyHint="enter"
           value={text}
           onChange={(e) => {
-            const next = e.target.value;
-            if (draftRef) draftRef.current = { text: next, picked };
-            setText(next);
+            updateDraft(e.target.value, picked);
             setActive(0);
             setOpen(true);
           }}
