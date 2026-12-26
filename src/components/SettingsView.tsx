@@ -103,7 +103,7 @@ export function SettingsView({
         </ul>
       </nav>
       <div className="settings-content">
-        <div inert={tutorialMode || undefined}>
+        <div className="settings-content" inert={tutorialMode || undefined}>
         <V5UsageCard anlas={anlas} sectionId="v5-usage-section" />
         {onOpenDictionary && (
           <section id="dictionary-nav-section" className="card settings-section" aria-labelledby="dictionary-nav-title">
@@ -262,7 +262,7 @@ export function SettingsView({
         </section>
         </div>
         <TokenSettings token={token} notify={notify} anlas={anlas} sectionId="token-section" />
-        <div inert={tutorialMode || undefined}>
+        <div className="settings-content" inert={tutorialMode || undefined}>
         <BackupCard
           getData={getBackup}
           onImport={onImportBackup}

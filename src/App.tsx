@@ -602,14 +602,15 @@ export default function App({ onResetAll }: { onResetAll: () => void }) {
             aria-valuemin={Math.round(MIN_GENERATE_RATIO * 100)}
             aria-valuemax={Math.round(MAX_GENERATE_RATIO * 100)}
             aria-valuenow={split.ratioPercent}
+            aria-disabled={tutorialActive || undefined}
             tabIndex={tutorialActive ? -1 : 0}
             title="ドラッグして幅を変更（ダブルクリックで初期幅に戻す）"
-            onPointerDown={split.onPointerDown}
-            onPointerMove={split.onPointerMove}
-            onPointerUp={split.onPointerUp}
-            onPointerCancel={split.onPointerCancel}
-            onDoubleClick={split.reset}
-            onKeyDown={split.onKeyDown}
+            onPointerDown={tutorialActive ? undefined : split.onPointerDown}
+            onPointerMove={tutorialActive ? undefined : split.onPointerMove}
+            onPointerUp={tutorialActive ? undefined : split.onPointerUp}
+            onPointerCancel={tutorialActive ? undefined : split.onPointerCancel}
+            onDoubleClick={tutorialActive ? undefined : split.reset}
+            onKeyDown={tutorialActive ? undefined : split.onKeyDown}
           />
           <div className="pane pane-generate" onClick={hideDockOnImageClick}>
             <Gallery

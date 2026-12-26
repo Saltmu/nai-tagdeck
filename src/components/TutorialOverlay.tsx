@@ -251,6 +251,8 @@ export function TutorialOverlay({
   // Escape でチュートリアル終了、Tab/Shift+Tab は練習対象とガイド内に閉じ込める
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      // 確認ダイアログ等のネイティブモーダル表示中は、ダイアログ自身の Tab / Escape 操作を妨げない
+      if (document.querySelector('dialog[open]')) return;
       if (e.key === 'Escape') {
         e.preventDefault();
         onClose();

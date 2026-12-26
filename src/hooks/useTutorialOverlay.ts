@@ -391,7 +391,7 @@ export function useTutorialOverlay(onTabRequest: (tab: 'editor' | 'generate' | '
       id: `tutorial-gen-${Date.now()}`,
       url: imgUrl,
       blob: new Blob(['tutorial-generated'], { type: 'image/webp' }),
-      seed: Math.floor(100000000 + Math.random() * 899999999),
+      seed: generation.seed ?? Math.floor(100000000 + Math.random() * 899999999),
       width: size.width,
       height: size.height,
       prompt: basePrompt,
