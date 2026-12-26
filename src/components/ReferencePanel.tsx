@@ -90,7 +90,7 @@ export function ReferencePanel({
             精密参照（V5）
           </h3>
           <div className="reference-head-actions">
-            <span className="chip">
+            <span className={`chip${activeCount > 0 ? ' is-ref-active' : ''}`}>
               {reference.items.length === 0
                 ? `+${PRECISE_REFERENCE_ANLAS} Anlas / 枚`
                 : `${activeCount}/${reference.items.length}枚有効（+${totalAnlas} Anlas）`}
@@ -308,7 +308,7 @@ export function ReferencePanel({
               インペイント（部分描き直し）
             </h3>
             <div className="reference-head-actions">
-              <span className="chip">
+              <span className={`chip${inpaint.activeSession ? ' is-inpaint-active' : ''}`}>
                 {inpaint.activeSession ? 'インペイント中' : inpaintSession ? '一時 OFF' : '無料枠対応'}
               </span>
             </div>

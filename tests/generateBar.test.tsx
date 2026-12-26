@@ -114,8 +114,12 @@ afterEach(async () => {
 });
 
 it('shows the generate button and three size pictograms on the editor tab', async () => {
-  expect(container.querySelector('.generate-bar')).not.toBeNull();
+  const consoleEl = container.querySelector('.generate-console');
+  expect(consoleEl).not.toBeNull();
+  expect(consoleEl?.querySelector('.dock')).not.toBeNull();
+  expect(consoleEl?.querySelector('.generate-bar')).not.toBeNull();
   expect(generateButtons()).toHaveLength(1);
+  expect(container.querySelector('.gen-submit-wrap.has-cost-badge')).not.toBeNull();
   expect(sizeRadios().map((r) => r.getAttribute('aria-label'))).toEqual([
     '縦 832×1216',
     '横 1216×832',

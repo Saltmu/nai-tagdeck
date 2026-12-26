@@ -1,13 +1,15 @@
-/* ---- generate panel ---- */
+/* ---- generate panel (Precision Studio) ---- */
 .notice {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
-  margin: 0.75rem 0 0;
+  margin: 0.65rem 0 0;
   padding: 0.6rem 0.75rem;
+  border: 1px solid var(--accent-border);
   border-radius: var(--radius-md);
   background: var(--accent-soft);
+  color: var(--text);
 }
 
 .free-note {
@@ -33,10 +35,10 @@
 .free-note-popover {
   margin: 0.25rem 0 0.35rem;
   padding: 0.6rem 0.75rem;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
-  background: var(--surface-2);
-  box-shadow: var(--shadow);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-pop);
 }
 
 .free-note-head {
@@ -59,14 +61,14 @@
   width: 100%;
   margin: 0.2rem 0;
   border: 0;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--border-subtle);
 }
 
 .gen-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.6rem;
-  margin-top: 0.75rem;
+  gap: 0.65rem;
+  margin-top: 0.5rem;
 }
 
 .gen-advanced {
@@ -95,36 +97,43 @@
   font-weight: 600;
 }
 
-/* モード: 2 つしかないのでセレクトではなくボタン式（セグメント）にする */
+/* モード: Precision Studio の Segmented Control */
 .mode-toggle {
   display: flex;
-  gap: 0.25rem;
+  gap: 2px;
   padding: 2px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
-  background: var(--surface-2);
+  background: var(--surface-sunken);
 }
 
 .mode-btn {
   flex: 1;
-  min-height: 40px;
-  padding: 0.4rem 0.75rem;
-  border: 0;
+  min-height: 36px;
+  padding: 0.35rem 0.75rem;
+  border: 1px solid transparent;
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--muted);
   font-weight: 600;
   cursor: pointer;
+  transition:
+    background-color var(--motion-fast),
+    border-color var(--motion-fast),
+    color var(--motion-fast),
+    box-shadow var(--motion-fast);
 }
 
-.mode-btn:hover {
+.mode-btn:hover:not([aria-pressed='true']) {
+  background: var(--surface-hover);
   color: var(--text);
 }
 
 .mode-btn[aria-pressed='true'] {
-  background: var(--surface);
+  background: var(--surface-raised);
+  border-color: var(--border-subtle);
   color: var(--accent);
-  box-shadow: var(--shadow);
+  box-shadow: var(--shadow-card);
 }
 
 /* サイズ指定: 向きごとにグルーピングしたボタン。ピクトグラムと寸法をあわせて出す */
@@ -147,29 +156,35 @@
 .size-group-buttons {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.4rem;
+  gap: 0.35rem;
 }
 
 .size-option {
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
-  min-height: 40px;
-  padding: 0.35rem 0.7rem;
-  border: 1px solid var(--border);
+  min-height: 38px;
+  padding: 0.35rem 0.68rem;
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
-  background: var(--surface);
+  background: var(--surface-default);
   color: var(--text);
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
   cursor: pointer;
+  transition:
+    background-color var(--motion-fast),
+    border-color var(--motion-fast),
+    color var(--motion-fast);
 }
 
-.size-option:hover {
-  border-color: var(--accent);
+.size-option:hover:not([aria-checked='true']) {
+  border-color: var(--border-strong);
+  background: var(--surface-hover);
 }
 
 .size-option[aria-checked='true'] {
-  border-color: var(--accent);
+  border-color: var(--accent-border);
   background: var(--accent-soft);
   color: var(--accent);
 }
@@ -191,10 +206,10 @@
   flex: none;
   min-width: 3.4rem;
   min-height: 34px;
-  padding: 0.2rem 0.45rem;
-  border: 1px solid var(--border);
+  padding: 0.2rem 0.48rem;
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
-  background: var(--surface);
+  background: var(--surface-sunken);
   color: var(--text);
   /* 親の .field が 0.8rem のため、継承ではなく本文相当のトークンで明示する */
   font-size: var(--text-base);
@@ -203,10 +218,15 @@
   text-align: right;
   cursor: pointer;
   touch-action: manipulation;
+  transition:
+    background-color var(--motion-fast),
+    border-color var(--motion-fast),
+    color var(--motion-fast);
 }
 
 .fader-value:hover {
-  border-color: var(--accent);
+  border-color: var(--accent-border);
+  background: var(--surface-default);
   color: var(--accent);
 }
 
@@ -226,15 +246,17 @@
 
 .steps-paid-note {
   margin: 0.2rem 0 0;
-  color: var(--weighted);
+  color: var(--status-weight);
+  font-weight: 500;
 }
 
 .custom-size {
   display: grid;
   gap: 0.5rem;
-  padding: 0.6rem 0.75rem;
-  border: 1px solid var(--border);
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
+  background: var(--surface-sunken);
 }
 
 .custom-size-fields {
@@ -251,16 +273,18 @@
 
 .custom-size-fields input {
   width: 100%;
+  background: var(--surface-default);
 }
 
 .custom-size-suggestions {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.4rem;
+  gap: 0.35rem;
 }
 
 .custom-size-status {
   margin: 0;
+  font-variant-numeric: tabular-nums;
 }
 
 .gen-summary {
@@ -279,8 +303,8 @@
 
 .btn-large {
   flex: 1;
-  min-height: 48px;
-  font-size: var(--text-lg);
+  min-height: 44px;
+  font-size: var(--text-base);
 }
 
 .gen-blocker {
@@ -291,11 +315,12 @@
   display: flex;
   align-items: flex-start;
   gap: 0.5rem;
-  margin-top: 0.75rem;
-  padding: 0.6rem 0.75rem;
-  border: 1px solid var(--danger);
+  margin-top: 0.65rem;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--status-danger-border);
   border-radius: var(--radius-md);
-  color: var(--danger);
+  background: var(--status-danger-soft);
+  color: var(--status-danger);
 }
 
 .gen-error p {
@@ -312,4 +337,3 @@
   align-items: center;
   gap: 0.15rem;
 }
-

@@ -206,7 +206,7 @@ export function GenerateBar({
             中止
           </button>
         )}
-        <div className="gen-submit-wrap">
+        <div className={`gen-submit-wrap${showCostBadge ? ' has-cost-badge' : ''}`}>
           <button
             type="button"
             className="btn btn-primary btn-large"

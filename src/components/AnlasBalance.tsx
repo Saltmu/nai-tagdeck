@@ -89,7 +89,7 @@ export function AnlasBalance({ anlas }: { anlas: AnlasState }) {
 }
 
 /**
- * 「生成する」ボタンの右上にオーバーレイ表示する消費見積 Anlas バッジ。
+ * 「生成する」Primary CTA 内の右側ピルとして表示する消費見積 Anlas バッジ。
  */
 export function AnlasCostBadge({ estimate, id }: { estimate: AnlasEstimate; id?: string }) {
   const consumedText = formatAnlasEstimate(estimate);

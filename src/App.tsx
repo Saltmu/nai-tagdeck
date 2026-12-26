@@ -150,7 +150,7 @@ export default function App({ onResetAll }: { onResetAll: () => void }) {
   const [dockCollapse, setDockCollapse] = useState(0);
   const [dockOpenTab, setDockOpenTab] = useState<DockTabSignal>({ tab: 'prompt', seq: 0 });
   const hideDockOnImageClick = (e: MouseEvent<HTMLDivElement>) => {
-    if ((e.target as Element).closest('.dock, .generate-bar, .viewer, .inpaint-dialog, .thumb-menu-wrap')) return;
+    if ((e.target as Element).closest('.generate-console, .dock, .generate-bar, .viewer, .inpaint-dialog, .thumb-menu-wrap')) return;
     if (window.matchMedia?.('(min-width: 1100px)').matches) setDockCollapse((n) => n + 1);
   };
   const settingsRef = useRef(settings);
@@ -603,63 +603,65 @@ export default function App({ onResetAll }: { onResetAll: () => void }) {
               onInpaint={(img) => { void handleStartInpaintFromImage(img); }}
               onOpenDisclaimer={openDisclaimer}
             />
-            {/* プロンプト・生成設定・参照画像は下部のドックにまとめ、画像を広く見せる */}
-            <GenerateDock
-              collapseSignal={dockCollapse}
-              openTabSignal={dockOpenTab}
-              referenceActive={referenceImage.activeItems.length > 0}
-              referenceCount={referenceImage.activeItems.length}
-              history={tagUndo}
-              error={generator.error}
-              onDismissError={generator.dismissError}
-              promptPanel={
-                <PromptPreview
-                  basePrompt={activeBasePrompt}
-                  characterPrompts={activeCharacterPrompts}
-                  syntax={settings.weightSyntax}
-                  onSyntaxChange={handleSyntaxChange}
-                  onCopy={copy}
-                  negativePrompt={activeNegativePrompt}
-                  mode={activeGeneration.mode}
-                  characterNegative={settings.characterNegativePrompt}
-                />
-              }
-              generatePanel={
-                <GeneratePanel
-                  generation={generation}
-                  onGenerationChange={updateGeneration}
-                  token={token}
-                  onOpenSettings={openSettings}
-                />
-              }
-              referencePanel={
-                <ReferencePanel
-                  reference={referenceImage}
-                  inpaint={inpaint}
-                  onStartInpaintFile={(file) => { void handleStartInpaintFromFile(file); }}
-                  onResumeInpaint={() => { void handleResumeInpaint(); }}
-                  onToggleInpaintEnabled={(enabled) => { void handleToggleInpaintEnabled(enabled); }}
-                  onDiscardInpaint={() => { void handleDiscardInpaint(); }}
-                />
-              }
-            />
-            {/* 生成ボタンとサイズは、編集タブでも常に下部に置くバーへ移した */}
-            <GenerateBar
-              generation={activeGeneration}
-              onGenerationChange={activeUpdateGeneration}
-              generator={tutorialActive ? { ...generator, generating: activeGenerating, error: null } : generator}
-              token={activeToken}
-              blocker={tutorialActive ? null : blocker}
-              onGenerate={tutorialActive ? tutorialOverlay.sandbox.simulateGenerate : startGenerate}
-              anlas={anlas}
-              referenceCount={referenceImage.activeItems.length}
-              activeReferences={referenceImage.activeItems}
-              onDisableReference={referenceImage.disableAll}
-              onOpenReferenceTab={openReferenceTab}
-              inpaintSession={inpaint.activeSession}
-              onResumeInpaint={() => { void handleResumeInpaint(); }}
-              onDisableInpaint={() => inpaint.setEnabled(false)}
-            />
+            {/* プロンプト・生成設定・参照画像ドックと生成バーを 1 つの統合生成コンソールとして結合する */}
+            <div className="generate-console">
+              <GenerateDock
+                collapseSignal={dockCollapse}
+                openTabSignal={dockOpenTab}
+                referenceActive={referenceImage.activeItems.length > 0}
+                referenceCount={referenceImage.activeItems.length}
+                history={tagUndo}
+                error={generator.error}
+                onDismissError={generator.dismissError}
+                promptPanel={
+                  <PromptPreview
+                    basePrompt={activeBasePrompt}
+                    characterPrompts={activeCharacterPrompts}
+                    syntax={settings.weightSyntax}
+                    onSyntaxChange={handleSyntaxChange}
+                    onCopy={copy}
+                    negativePrompt={activeNegativePrompt}
+                    mode={activeGeneration.mode}
+                    characterNegative={settings.characterNegativePrompt}
+                  />
+                }
+                generatePanel={
+                  <GeneratePanel
+                    generation={generation}
+                    onGenerationChange={updateGeneration}
+                    token={token}
+                    onOpenSettings={openSettings}
+                  />
+                }
+                referencePanel={
+                  <ReferencePanel
+                    reference={referenceImage}
+                    inpaint={inpaint}
+                    onStartInpaintFile={(file) => { void handleStartInpaintFromFile(file); }}
+                    onResumeInpaint={() => { void handleResumeInpaint(); }}
+                    onToggleInpaintEnabled={(enabled) => { void handleToggleInpaintEnabled(enabled); }}
+                    onDiscardInpaint={() => { void handleDiscardInpaint(); }}
+                  />
+                }
+              />
+              {/* 生成ボタンとサイズは、編集タブでも常に下部に置くバーへ移した */}
+              <GenerateBar
+                generation={activeGeneration}
+                onGenerationChange={activeUpdateGeneration}
+                generator={tutorialActive ? { ...generator, generating: activeGenerating, error: null } : generator}
+                token={activeToken}
+                blocker={tutorialActive ? null : blocker}
+                onGenerate={tutorialActive ? tutorialOverlay.sandbox.simulateGenerate : startGenerate}
+                anlas={anlas}
+                referenceCount={referenceImage.activeItems.length}
+                activeReferences={referenceImage.activeItems}
+                onDisableReference={referenceImage.disableAll}
+                onOpenReferenceTab={openReferenceTab}
+                inpaintSession={inpaint.activeSession}
+                onResumeInpaint={() => { void handleResumeInpaint(); }}
+                onDisableInpaint={() => inpaint.setEnabled(false)}
+              />
+            </div>
           </div>
         </div>
         {tab === 'dictionary' && (

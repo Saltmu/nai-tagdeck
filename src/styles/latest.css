@@ -6,9 +6,9 @@
   z-index: var(--z-latest-preview);
   display: block;
   padding: 0.25rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  background: var(--surface-raised);
   box-shadow: var(--shadow-pop);
 }
 
@@ -40,14 +40,17 @@
   width: 26px;
   height: 26px;
   padding: 0;
+  border: 1px solid var(--scrim-border);
   border-radius: 50%;
   background: var(--scrim-bg);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
   color: var(--scrim-text);
   font-size: var(--text-xs);
 }
 
 .latest-close:hover:not(:disabled) {
-  background: var(--backdrop-strong);
+  background: var(--scrim-bg-hover);
   color: var(--scrim-text);
 }
 
@@ -62,6 +65,5 @@
 .negative-section {
   margin-top: 0.75rem;
   padding-top: 0.5rem;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--border-subtle);
 }
-
