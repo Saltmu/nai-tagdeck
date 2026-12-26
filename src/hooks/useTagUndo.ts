@@ -291,7 +291,7 @@ export function useTagUndo(
     const onKeyDown = (event: KeyboardEvent) => {
       if (shortcutsDisabledRef.current) return;
       if (event.isComposing || event.altKey) return;
-      if (document.querySelector('dialog[open]')) return;
+      if (document.querySelector('dialog[open], [role="dialog"]')) return;
       if (isTextEntry(event.target)) return;
       if (!event.ctrlKey && !event.metaKey) return;
       const key = event.key.toLowerCase();

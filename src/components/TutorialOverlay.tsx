@@ -39,6 +39,42 @@ const PAD = 6;
 const POPOVER_MAX_WIDTH = 360;
 const EDGE = 12;
 const ARROW_GAP = 14;
+const FOCUSABLE_SELECTOR = [
+  'a[href]',
+  'button:not([disabled])',
+  'input:not([disabled]):not([type="hidden"])',
+  'select:not([disabled])',
+  'textarea:not([disabled])',
+  '[tabindex]:not([tabindex="-1"])',
+].join(', ');
+
+function collectFocusable(root: Element | null): HTMLElement[] {
+  if (!root) return [];
+  const results: HTMLElement[] = [];
+  if (root instanceof HTMLElement && root.matches(FOCUSABLE_SELECTOR) && !root.closest('[hidden], [inert]') && root.getAttribute('aria-disabled') !== 'true') {
+    results.push(root);
+  }
+  for (const el of root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)) {
+    if (el.closest('[hidden], [inert]')) continue;
+    if (el.getAttribute('aria-disabled') === 'true') continue;
+    results.push(el);
+  }
+  return results;
+}
+
+function getAllowedFocusables(overlayRoot: HTMLElement | null, step: TutorialOverlayStep): HTMLElement[] {
+  const seen = new Set<HTMLElement>();
+  const add = (elements: HTMLElement[]) => {
+    for (const el of elements) seen.add(el);
+  };
+  if (step.id !== 'overview') {
+    const target = findTargetElement(step.selectors);
+    const scope = step.id === 'token-guide' ? (target?.closest('#token-section') ?? target) : target;
+    add(collectFocusable(scope));
+  }
+  add(collectFocusable(overlayRoot));
+  return Array.from(seen);
+}
 
 function findTargetElement(selectors: readonly string[]): HTMLElement | null {
   for (const selector of selectors) {
@@ -70,6 +106,7 @@ export function TutorialOverlay({
   onClose,
   onEditButtonClick,
 }: Props) {
+  const overlayRootRef = useRef<HTMLDivElement>(null);
   const popoverRef = useRef<HTMLElement>(null);
   const [targetRect, setTargetRect] = useState<TargetRect | null>(null);
   const [popoverPos, setPopoverPos] = useState<PopoverPlacement>({
@@ -211,23 +248,53 @@ export function TutorialOverlay({
     return () => document.removeEventListener('click', onClick, true);
   }, [step.id, onEditButtonClick]);
 
-  // Escape でチュートリアル終了
+  // Escape でチュートリアル終了、Tab/Shift+Tab は練習対象とガイド内に閉じ込める
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
         onClose();
+        return;
+      }
+      if (e.key !== 'Tab') return;
+      const allowed = getAllowedFocusables(overlayRootRef.current, step);
+      if (allowed.length === 0) {
+        e.preventDefault();
+        return;
+      }
+      const activeEl = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      const currentIndex = activeEl ? allowed.indexOf(activeEl) : -1;
+      e.preventDefault();
+      if (e.shiftKey) {
+        const nextIndex = currentIndex <= 0 ? allowed.length - 1 : currentIndex - 1;
+        allowed[nextIndex]?.focus();
+      } else {
+        const nextIndex = currentIndex === -1 || currentIndex >= allowed.length - 1 ? 0 : currentIndex + 1;
+        allowed[nextIndex]?.focus();
       }
     };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onClose]);
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [onClose, step]);
+
+  // オーバーレイ開始時やステップ切替時にフォーカスが背面（inert 等）に残っていたらガイド内へ移す
+  useEffect(() => {
+    const allowed = getAllowedFocusables(overlayRootRef.current, step);
+    const activeEl = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    if (activeEl && allowed.includes(activeEl)) return;
+    const primaryBtn = popoverRef.current?.querySelector<HTMLButtonElement>('.tutorial-neon-actions .btn-primary');
+    if (primaryBtn) {
+      primaryBtn.focus();
+      return;
+    }
+    allowed[0]?.focus();
+  }, [step.id, step]);
 
   const progressPct = Math.round(((stepIndex + 1) / totalSteps) * 100);
   const isLast = stepIndex >= totalSteps - 1;
 
   return (
-    <div className="tutorial-overlay-root" role="dialog" aria-modal="false" aria-label="インタラクティブチュートリアル">
+    <div ref={overlayRootRef} className="tutorial-overlay-root" role="dialog" aria-modal="false" aria-label="インタラクティブチュートリアル">
       {/* ターゲット要素の上だけくり抜く 4 分割バックドロップ（対象 UI をそのまま操作可能） */}
       {targetRect ? (
         <>

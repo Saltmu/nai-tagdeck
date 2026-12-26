@@ -212,7 +212,8 @@ export function useTutorialOverlay(onTabRequest: (tab: 'editor' | 'generate' | '
   const [generation, setGeneration] = useState<GenerationSettings>(DEFAULT_GENERATION);
   const [practiceToken, setPracticeToken] = useState(PRACTICE_TOKEN_FALLBACK);
   const [generating, setGenerating] = useState(false);
-  const [syntax] = useState<WeightSyntax>('numeric');
+  const [syntax, setSyntax] = useState<WeightSyntax>('numeric');
+  const [characterNegative, setCharacterNegative] = useState('');
 
   const step = TUTORIAL_OVERLAY_STEPS[stepIndex] ?? TUTORIAL_OVERLAY_STEPS[0]!;
 
@@ -244,6 +245,8 @@ export function useTutorialOverlay(onTabRequest: (tab: 'editor' | 'generate' | '
       setGeneration(DEFAULT_GENERATION);
       setPracticeToken(PRACTICE_TOKEN_FALLBACK);
       setGenerating(false);
+      setSyntax('numeric');
+      setCharacterNegative('');
       setCompletedSteps(new Set());
       setFeedback(null);
       setStepIndex(startIdx);
@@ -437,6 +440,22 @@ export function useTutorialOverlay(onTabRequest: (tab: 'editor' | 'generate' | '
     setImages((prev) => prev.map((img) => (img.id === id ? { ...img, downloaded: true } : img)));
   }, []);
 
+  const applySeed = useCallback((seed: number) => {
+    setGeneration((prev) => ({ ...prev, seed }));
+  }, []);
+
+  const clearSeed = useCallback(() => {
+    setGeneration((prev) => ({ ...prev, seed: null }));
+  }, []);
+
+  const cancelGenerate = useCallback(() => {
+    setGenerating(false);
+  }, []);
+
+  const updateGeneration = useCallback((patch: Partial<GenerationSettings>) => {
+    setGeneration((prev) => ({ ...prev, ...patch }));
+  }, []);
+
   return {
     active,
     step,
@@ -460,11 +479,17 @@ export function useTutorialOverlay(onTabRequest: (tab: 'editor' | 'generate' | '
       presets,
       token,
       generation,
-      updateGeneration: (patch: Partial<GenerationSettings>) =>
-        setGeneration((prev) => ({ ...prev, ...patch })),
+      updateGeneration,
+      applySeed,
+      clearSeed,
+      syntax,
+      setSyntax,
+      characterNegative,
+      setCharacterNegative,
       images,
       generating,
       simulateGenerate,
+      cancelGenerate,
       togglePinned,
       removeImage,
       clearImages,

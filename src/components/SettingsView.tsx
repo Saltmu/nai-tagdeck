@@ -40,6 +40,8 @@ interface Props {
   scrollToDisclaimer?: boolean;
   onDisclaimerScrolled?: () => void;
   onStartTutorial?: (options?: { scene?: TutorialSceneId; showList?: boolean }) => void;
+  /** チュートリアル中はトークン設定以外のセクションを操作不可にする。 */
+  tutorialMode?: boolean;
 }
 
 export function SettingsView({
@@ -64,6 +66,7 @@ export function SettingsView({
   scrollToDisclaimer = false,
   onDisclaimerScrolled,
   onStartTutorial,
+  tutorialMode = false,
 }: Props) {
   useEffect(() => {
     if (!scrollToDisclaimer) return;
@@ -87,7 +90,7 @@ export function SettingsView({
 
   return (
     <div className="settings">
-      <nav className="settings-toc" aria-label="設定セクション">
+      <nav className="settings-toc" aria-label="設定セクション" inert={tutorialMode || undefined}>
         <p className="settings-toc-heading">設定</p>
         <ul className="settings-toc-list">
           {navItems.map((item) => (
@@ -100,6 +103,7 @@ export function SettingsView({
         </ul>
       </nav>
       <div className="settings-content">
+        <div inert={tutorialMode || undefined}>
         <V5UsageCard anlas={anlas} sectionId="v5-usage-section" />
         {onOpenDictionary && (
           <section id="dictionary-nav-section" className="card settings-section" aria-labelledby="dictionary-nav-title">
@@ -256,7 +260,9 @@ export function SettingsView({
             </details>
           </div>
         </section>
+        </div>
         <TokenSettings token={token} notify={notify} anlas={anlas} sectionId="token-section" />
+        <div inert={tutorialMode || undefined}>
         <BackupCard
           getData={getBackup}
           onImport={onImportBackup}
@@ -281,6 +287,7 @@ export function SettingsView({
           <p className="hint">NovelAIの利用条件・料金・生成内容の取り扱いは、同サービスの規約や案内をご確認ください。利用に伴うデータの消失やその他の損害について、開発者は責任を負いかねます。ブラウザのデータ削除などで保存内容が失われる場合があるため、必要なデータはバックアップし、画像はダウンロードしてください。</p>
           <p className="hint">健全性チェック（NSFW 判定）の数値は、ブラウザ上で動作する AI モデルによる推定値・参考値であり、正確性や完全性を保証するものではありません。構図や配色などにより健全な画像でも高い数値が出たり、逆に不適切な要素を見落としたりする場合があります。各 SNS・投稿サイト・プラットフォームの規約やガイドラインへの適合を保証するものではないため、画像の公開や利用の可否はご自身の判断と責任で行ってください。判定結果の利用によって生じた損害やアカウント制限等について、開発者は責任を負いかねます。</p>
         </section>
+        </div>
       </div>
     </div>
   );
