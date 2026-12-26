@@ -304,6 +304,30 @@ it('keeps keyboard Tab focus inside tutorial overlay and target, and inerts non-
     expect(document.activeElement).not.toBe(headerSettingsBtn);
   }
 
+  // 目次からステップ 6（サイズ選択と生成）へ移動し、SizePicker と生成ボタンに Tab で到達できることを確認
+  const tocBtnGen = findButton('目次');
+  expect(tocBtnGen).toBeTruthy();
+  await act(async () => tocBtnGen!.click());
+  await flush();
+  const genStepBtn = Array.from(container.querySelectorAll<HTMLButtonElement>('.tutorial-neon-menu-item')).find(
+    (el) => el.textContent?.includes('サンプル画像を生成'),
+  );
+  expect(genStepBtn).toBeTruthy();
+  await act(async () => genStepBtn!.click());
+  await flush();
+
+  const genBar = container.querySelector<HTMLElement>('.generate-bar')!;
+  let reachedSizePicker = false;
+  for (let i = 0; i < 12; i++) {
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+    });
+    const active = document.activeElement;
+    expect(overlay.contains(active) || genBar.contains(active)).toBe(true);
+    if (active?.getAttribute('role') === 'radio' && genBar.contains(active)) reachedSizePicker = true;
+  }
+  expect(reachedSizePicker).toBe(true);
+
   // 目次からステップ 8（トークン設定）へ移動
   const tocBtn = findButton('目次');
   expect(tocBtn).toBeTruthy();

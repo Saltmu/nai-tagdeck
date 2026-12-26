@@ -45,6 +45,7 @@ const FOCUSABLE_SELECTOR = [
   'input:not([disabled]):not([type="hidden"])',
   'select:not([disabled])',
   'textarea:not([disabled])',
+  'summary',
   '[tabindex]:not([tabindex="-1"])',
 ].join(', ');
 
@@ -69,7 +70,12 @@ function getAllowedFocusables(overlayRoot: HTMLElement | null, step: TutorialOve
   };
   if (step.id !== 'overview') {
     const target = findTargetElement(step.selectors);
-    const scope = step.id === 'token-guide' ? (target?.closest('#token-section') ?? target) : target;
+    const scope =
+      step.id === 'token-guide'
+        ? (target?.closest('#token-section') ?? target)
+        : step.id === 'generate'
+          ? (target?.closest('.generate-bar') ?? target)
+          : target;
     add(collectFocusable(scope));
   }
   add(collectFocusable(overlayRoot));
