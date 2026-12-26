@@ -107,28 +107,26 @@ export function suggest(
 
   if (!q) {
     if (!showCategoryOnEmpty || preferredList.length === 0) return [];
-    if (preferredList.length === 1) {
-      const single = preferredList[0]!;
-      let cached = index.byCategory.get(single);
+    const getCategorySuggestions = (cat: CategoryKey): Suggestion[] => {
+      let cached = index.byCategory.get(cat);
       if (!cached) {
         cached = entries
-          .filter((entry) => entry.category === single)
+          .filter((entry) => entry.category === cat)
           .sort((a, b) => a.sort_order - b.sort_order || a.tag.localeCompare(b.tag))
           .map((entry) => ({ entry, matchedBy: 'tag' as const }));
-        index.byCategory.set(single, cached);
+        index.byCategory.set(cat, cached);
       }
-      return cached.slice();
+      return cached;
+    };
+    if (preferredList.length === 1) return getCategorySuggestions(preferredList[0]!).slice();
+    const seen = new Set<CategoryKey>();
+    const out: Suggestion[] = [];
+    for (const cat of preferredList) {
+      if (seen.has(cat)) continue;
+      seen.add(cat);
+      out.push(...getCategorySuggestions(cat));
     }
-    const orderMap = new Map(preferredList.map((k, i) => [k, i]));
-    return entries
-      .filter((entry) => preferredSet!.has(entry.category))
-      .sort(
-        (a, b) =>
-          (orderMap.get(a.category) ?? 0) - (orderMap.get(b.category) ?? 0) ||
-          a.sort_order - b.sort_order ||
-          a.tag.localeCompare(b.tag),
-      )
-      .map((entry) => ({ entry, matchedBy: 'tag' as const }));
+    return out;
   }
 
   const hits: Array<{ entry: DictEntry; matchedBy: MatchKind; exact: boolean }> = [];

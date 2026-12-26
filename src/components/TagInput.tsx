@@ -63,6 +63,16 @@ export function TagInput({ category, categories, label, placeholder, entries, on
       return true;
     });
   }, [open, entries, query, category, categories, interaction]);
+  const duplicateSuggestionTags = useMemo(() => {
+    const seen = new Set<string>();
+    const dupes = new Set<string>();
+    for (const { entry } of suggestions) {
+      const key = normalize(withInteraction(entry.tag, interaction));
+      if (seen.has(key)) dupes.add(key);
+      else seen.add(key);
+    }
+    return dupes;
+  }, [suggestions, interaction]);
   const expanded = suggestions.length > 0;
   const { areaRef, rowRef, popupRef, listRef, layout } = useSuggestionPopup(expanded, suggestions, active, setOpen);
 
@@ -251,7 +261,10 @@ export function TagInput({ category, categories, label, placeholder, entries, on
               >
                 <span className="suggestion-tag">{withInteraction(entry.tag, interaction)}</span>
                 {entry.alias && <span className="suggestion-alias">{entry.alias}</span>}
-                {!preferredCategories.includes(entry.category) && <span className="chip">{categoryLabel(entry.category)}</span>}
+                {(!preferredCategories.includes(entry.category) ||
+                  duplicateSuggestionTags.has(normalize(withInteraction(entry.tag, interaction)))) && (
+                  <span className="chip">{categoryLabel(entry.category)}</span>
+                )}
               </li>
             ))}
           </ul>
