@@ -1,5 +1,5 @@
 import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { WeightSyntax, WorkTag, Workspace } from '../types';
+import type { WeightSyntax, WorkTag, Workspace, WorkspaceCategoryKey } from '../types';
 import type { Dictionary } from '../hooks/useDictionary';
 import {
   BASE,
@@ -9,7 +9,13 @@ import {
   NEGATIVE,
   type WorkspaceAction,
 } from '../lib/workspace';
-import { CHARACTER_CATEGORY_KEYS, PROMPT_CATEGORY_KEYS } from '../lib/categories';
+import {
+  BASE_CATEGORY_GROUPS,
+  CHARACTER_CATEGORY_GROUPS,
+  CHARACTER_CATEGORY_KEYS,
+  PROMPT_CATEGORY_KEYS,
+  UNCLASSIFIED_CATEGORY_GROUP,
+} from '../lib/categories';
 import { saveCategoriesOpen } from '../lib/categoryOpen';
 import { buildPrompt } from '../lib/prompt';
 import { buildTagAliasMap, isTagFilterActive, visibleWorkTags, type TagFilter } from '../lib/tagSearch';
@@ -18,12 +24,13 @@ import { normalize } from '../lib/tagText';
 import { pairedInteraction } from '../lib/interaction';
 import { DEFAULT_GENERATION, type GenerationSettings } from '../lib/generation';
 import { CategorySection } from './CategorySection';
+import type { TagInputDraft } from './TagInput';
 import { NegativePane } from './NegativePane';
 import { CharacterCard } from './CharacterCard';
 import type { PeerCharacterCenter } from './CharacterCenterPicker';
 import { EditorTabs } from './EditorTabs';
 import { PresetBar } from './PresetBar';
-import { TagFilterBar } from './TagFilterBar';
+import { useTagFilterControls } from './TagFilterBar';
 import type { PromptSource } from './PromptImportDialog';
 import { useDialogs } from './Dialogs';
 import type { PresetStore } from '../hooks/usePresets';
@@ -167,7 +174,53 @@ export function Editor({
   );
   const paneTarget = negativeSelected ? NEGATIVE : active?.id ?? BASE;
   const promptCategories = active ? CHARACTER_CATEGORY_KEYS : PROMPT_CATEGORY_KEYS;
-  const paneCategories = negativeSelected ? ['negative'] as const : promptCategories;
+  const baseUnclassifiedDraftRef = useRef<TagInputDraft>({ text: '', picked: null });
+  const [baseUnclassifiedHasDraft, setBaseUnclassifiedHasDraft] = useState(false);
+  const charUnclassifiedDraftsRef = useRef(new Map<string, { current: TagInputDraft }>());
+  const [charUnclassifiedDraftIds, setCharUnclassifiedDraftIds] = useState<ReadonlySet<string>>(() => new Set());
+  const showBaseUnclassified = workspace.base.unclassified.length > 0 || baseUnclassifiedHasDraft;
+  const activeCharHasUnclassifiedDraft = activeId !== undefined && charUnclassifiedDraftIds.has(activeId);
+  const activeCharUnclassifiedDraftRef = useMemo(() => {
+    if (!activeId) return undefined;
+    let ref = charUnclassifiedDraftsRef.current.get(activeId);
+    if (!ref) {
+      ref = { current: { text: '', picked: null } };
+      charUnclassifiedDraftsRef.current.set(activeId, ref);
+    }
+    return ref;
+  }, [activeId]);
+  const handleCharUnclassifiedDraftChange = useCallback(
+    (hasDraft: boolean) => {
+      if (!activeId) return;
+      setCharUnclassifiedDraftIds((prev) => {
+        if (prev.has(activeId) === hasDraft) return prev;
+        const next = new Set(prev);
+        if (hasDraft) next.add(activeId);
+        else next.delete(activeId);
+        return next;
+      });
+    },
+    [activeId],
+  );
+
+  const paneOpenKeys = useMemo<readonly WorkspaceCategoryKey[]>(() => {
+    if (negativeSelected) return ['negative'];
+    if (active) {
+      const keys = CHARACTER_CATEGORY_GROUPS.map((g) => g.id);
+      return active.tags.unclassified.length > 0 || activeCharHasUnclassifiedDraft ? [...keys, 'unclassified'] : keys;
+    }
+    const keys = BASE_CATEGORY_GROUPS.map((g) => g.id);
+    return showBaseUnclassified ? [...keys, 'unclassified'] : keys;
+  }, [negativeSelected, active, activeCharHasUnclassifiedDraft, showBaseUnclassified]);
+
+  const baseGroups = useMemo(
+    () =>
+      showBaseUnclassified
+        ? [...BASE_CATEGORY_GROUPS, UNCLASSIFIED_CATEGORY_GROUP]
+        : BASE_CATEGORY_GROUPS,
+    [showBaseUnclassified],
+  );
+
   const aliasMap = useMemo(() => buildTagAliasMap(dictionary.entries), [dictionary.entries]);
   const characterTargets = useMemo(
     () => characters.map((c, i) => ({ id: c.id, label: `${i + 1}. ${displayedCharacterName(c, i)}` })),
@@ -181,6 +234,14 @@ export function Editor({
     : null;
 
   const { tabsRef, tabsStuck } = useStickyEditorTabs();
+  const filterControls = useTagFilterControls({
+    filter: tagFilter,
+    matchCount,
+    onQueryChange: setTagQuery,
+    onOnlyEnabledChange: setOnlyEnabledTags,
+    onExpandAll: () => saveCategoriesOpen(paneTarget, paneOpenKeys, true),
+    onCollapseAll: () => saveCategoriesOpen(paneTarget, paneOpenKeys, false),
+  });
 
   // ベース・ネガティブ・各キャラごとにスクロール位置を覚え、タブを切り替えたときや他の画面から戻ったときに戻す
   useScrollMemory(selected, shown, tabsRef);
@@ -223,17 +284,11 @@ export function Editor({
         onSelect={select}
         onToggleCharacter={(characterId) => dispatch({ type: 'toggleCharacter', id: characterId })}
         onAddCharacter={() => dispatch({ type: 'addCharacter' })}
+        actions={filterControls.actions}
+        searchSlot={filterControls.searchSlot}
       />
 
       <div id={panelId} role="tabpanel" aria-labelledby={`${id}-tab-${paneTarget}`}>
-        <TagFilterBar
-          filter={tagFilter}
-          matchCount={matchCount}
-          onQueryChange={setTagQuery}
-          onOnlyEnabledChange={setOnlyEnabledTags}
-          onExpandAll={() => saveCategoriesOpen(paneTarget, paneCategories, true)}
-          onCollapseAll={() => saveCategoriesOpen(paneTarget, paneCategories, false)}
-        />
         {negativeSelected ? (
           <NegativePane
             tags={workspace.negative}
@@ -270,15 +325,22 @@ export function Editor({
             peerCenters={peerCenters}
             characterTargets={characterTargets}
             aliasMap={aliasMap}
+            unclassifiedDraftRef={activeCharUnclassifiedDraftRef}
+            unclassifiedHasDraft={activeCharHasUnclassifiedDraft}
+            onUnclassifiedDraftPresenceChange={handleCharUnclassifiedDraftChange}
           />
         ) : (
           <div className="category-grid editor-pane">
-            {PROMPT_CATEGORY_KEYS.map((key) => (
+            {baseGroups.map((group) => (
               <CategorySection
-                key={key}
+                key={group.id}
                 target={BASE}
-                category={key}
-                tags={workspace.base[key]}
+                category={group.id}
+                title={group.label}
+                tags={workspace.base[group.id]}
+                groupCategories={group.categories}
+                tagsByCategory={workspace.base}
+                defaultInsertCategory={group.defaultCategory}
                 dispatch={dispatch}
                 entries={dictionary.entries}
                 syntax={syntax}
@@ -286,19 +348,21 @@ export function Editor({
                 onCopy={onCopy}
                 notify={notify}
                 onSaveDictionary={upsertFromEditor}
-                quickPicks={key === 'quality' ? QUALITY_PICKS : undefined}
+                quickPicks={group.id === 'quality' ? QUALITY_PICKS : undefined}
                 quickPicksMode="many"
-                suggestedCategories={key === 'unclassified' ? baseSuggestions : undefined}
+                suggestedCategories={group.id === 'unclassified' ? baseSuggestions : undefined}
                 filter={tagFilter}
                 characters={characterTargets}
                 aliasMap={aliasMap}
+                draftRef={group.id === 'unclassified' ? baseUnclassifiedDraftRef : undefined}
+                onDraftPresenceChange={group.id === 'unclassified' ? setBaseUnclassifiedHasDraft : undefined}
               />
             ))}
           </div>
         )}
       </div>
 
-      <p className="hint">
+      <p className="hint editor-footer-hint tabular-nums">
         保存 {characters.length}/{MAX_CHARACTERS} · 生成対象 {enabledCount}/{MAX_ENABLED_CHARACTERS}
       </p>
     </div>

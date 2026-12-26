@@ -15,6 +15,8 @@ export interface TagInputDraft {
 
 interface Props {
   category?: CategoryKey;
+  /** 集約カテゴリ表示時：候補優先・空欄一覧の対象とする複数カテゴリ。 */
+  categories?: readonly CategoryKey[];
   label: string;
   placeholder?: string;
   entries: DictEntry[];
@@ -27,9 +29,11 @@ interface Props {
   interactions?: boolean;
   /** カテゴリを閉じてアンマウントしても入力中の文字列と動作接頭辞を保持するための参照。 */
   draftRef?: RefObject<TagInputDraft>;
+  /** 入力中の未確定ドラフト有無が変わったときの通知。 */
+  onDraftPresenceChange?: (hasDraft: boolean) => void;
 }
 
-export function TagInput({ category, label, placeholder, entries, onAdd, onAddMany, onPick, onExpandedChange, interactions, draftRef }: Props) {
+export function TagInput({ category, categories, label, placeholder, entries, onAdd, onAddMany, onPick, onExpandedChange, interactions, draftRef, onDraftPresenceChange }: Props) {
   const [text, setText] = useState(() => draftRef?.current.text ?? '');
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
@@ -42,9 +46,13 @@ export function TagInput({ category, label, placeholder, entries, onAdd, onAddMa
   const typed = interactions ? splitInteraction(text) : { interaction: null, body: text };
   const interaction = typed.interaction ?? picked;
   const query = typed.body;
+  const preferredCategories = useMemo<readonly CategoryKey[]>(
+    () => (categories && categories.length > 0 ? categories : category ? [category] : []),
+    [categories, category],
+  );
   const suggestions = useMemo(() => {
     if (!open || query.includes(',')) return [];
-    const list = suggest(entries, query, { category, showCategoryOnEmpty: true });
+    const list = suggest(entries, query, { category, categories, showCategoryOnEmpty: true });
     if (!interaction) return list;
     // 接頭辞を付け替えると "hug" と "target#hug" が同じになるので1つにまとめる
     const seen = new Set<string>();
@@ -54,7 +62,17 @@ export function TagInput({ category, label, placeholder, entries, onAdd, onAddMa
       seen.add(key);
       return true;
     });
-  }, [open, entries, query, category, interaction]);
+  }, [open, entries, query, category, categories, interaction]);
+  const duplicateSuggestionTags = useMemo(() => {
+    const seen = new Set<string>();
+    const dupes = new Set<string>();
+    for (const { entry } of suggestions) {
+      const key = normalize(withInteraction(entry.tag, interaction));
+      if (seen.has(key)) dupes.add(key);
+      else seen.add(key);
+    }
+    return dupes;
+  }, [suggestions, interaction]);
   const expanded = suggestions.length > 0;
   const { areaRef, rowRef, popupRef, listRef, layout } = useSuggestionPopup(expanded, suggestions, active, setOpen);
 
@@ -87,6 +105,7 @@ export function TagInput({ category, label, placeholder, entries, onAdd, onAddMa
 
   const updateDraft = (nextText: string, nextPicked: Interaction | null) => {
     if (draftRef) draftRef.current = { text: nextText, picked: nextPicked };
+    onDraftPresenceChange?.(nextText.length > 0 || nextPicked !== null);
     setText(nextText);
     setPicked(nextPicked);
   };
@@ -165,9 +184,7 @@ export function TagInput({ category, label, placeholder, entries, onAdd, onAddMa
           enterKeyHint="enter"
           value={text}
           onChange={(e) => {
-            const next = e.target.value;
-            if (draftRef) draftRef.current = { text: next, picked };
-            setText(next);
+            updateDraft(e.target.value, picked);
             setActive(0);
             setOpen(true);
           }}
@@ -244,7 +261,10 @@ export function TagInput({ category, label, placeholder, entries, onAdd, onAddMa
               >
                 <span className="suggestion-tag">{withInteraction(entry.tag, interaction)}</span>
                 {entry.alias && <span className="suggestion-alias">{entry.alias}</span>}
-                {entry.category !== category && <span className="chip">{categoryLabel(entry.category)}</span>}
+                {(!preferredCategories.includes(entry.category) ||
+                  duplicateSuggestionTags.has(normalize(withInteraction(entry.tag, interaction)))) && (
+                  <span className="chip">{categoryLabel(entry.category)}</span>
+                )}
               </li>
             ))}
           </ul>

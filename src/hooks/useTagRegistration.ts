@@ -10,6 +10,10 @@ export interface RegisterTagDraft {
   category: CategoryKey;
   alias: string;
   default_weight: number;
+  /** 既存の辞書登録があり、明示的なカテゴリ変更がない場合は既存の辞書カテゴリを維持する。 */
+  preserveExistingCategory?: boolean;
+  /** 集約カテゴリへの移動時、既存の辞書カテゴリがこのグループ内に含まれるなら維持する。 */
+  preserveCategoryWithin?: readonly CategoryKey[];
 }
 
 interface Options {
@@ -22,16 +26,26 @@ interface Options {
  * 単体タグ編集からの辞書登録・更新と保存後通知を担う。
  */
 export function useTagRegistration({ entries, save, notify }: Options) {
-  /** 単体タグ編集からの辞書登録・更新（同じタグが辞書にあれば読み・カテゴリを上書き更新する）。 */
+  /** 単体タグ編集からの辞書登録・更新（同じタグが辞書にあれば読み・既定重み・カテゴリを更新する）。 */
   const upsertFromEditor = useCallback(
     async (draft: RegisterTagDraft): Promise<string | null> => {
       const key = normalize(draft.tag);
-      const existing = entries.find((item) => normalize(item.tag) === key);
+      const existing =
+        entries.find((item) => normalize(item.tag) === key && item.category === draft.category) ??
+        (draft.preserveCategoryWithin
+          ? entries.find(
+              (item) => normalize(item.tag) === key && draft.preserveCategoryWithin!.includes(item.category),
+            )
+          : undefined) ??
+        entries.find((item) => normalize(item.tag) === key);
+      const keepExistingCategory =
+        Boolean(draft.preserveExistingCategory) ||
+        Boolean(existing && draft.preserveCategoryWithin?.includes(existing.category));
       const entry: DictEntry = existing
         ? {
             ...existing,
             tag: draft.tag,
-            category: draft.category,
+            category: keepExistingCategory ? existing.category : draft.category,
             alias: draft.alias,
             default_weight: draft.default_weight,
           }

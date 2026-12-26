@@ -1,8 +1,15 @@
-import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Dispatch } from 'react';
-import type { DictEntry, PromptCategoryKey, TargetId, WeightSyntax, WorkTag, WorkspaceCategoryKey } from '../types';
+import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type RefObject } from 'react';
+import type { CategoryKey, DictEntry, PromptCategoryKey, TagGroups, TargetId, WeightSyntax, WorkTag, WorkspaceCategoryKey } from '../types';
 import { BASE, type WorkspaceAction } from '../lib/workspace';
-import { categoryLabel, CHARACTER_CATEGORY_KEYS, PROMPT_CATEGORY_KEYS } from '../lib/categories';
-import { buildCategoryPrompt, parseTagList } from '../lib/prompt';
+import {
+  BASE_CATEGORY_GROUPS,
+  CHARACTER_CATEGORY_GROUPS,
+  PROMPT_CATEGORY_KEYS,
+  UNCLASSIFIED_CATEGORY_GROUP,
+  categoryLabel,
+  editorGroupLabel,
+} from '../lib/categories';
+import { buildCategoryPrompt, buildPrompt, parseTagList } from '../lib/prompt';
 import { useCategoryOpen } from '../hooks/useCategoryOpen';
 import { normalize } from '../lib/tagText';
 import { isTagFilterActive, buildTagAliasMap, resolveTagAliases, visibleWorkTags, type TagFilter } from '../lib/tagSearch';
@@ -17,12 +24,24 @@ export interface BaseCategorySuggestion {
   category: PromptTagCategory;
 }
 
+interface DisplayTagItem {
+  tag: WorkTag;
+  category: WorkspaceCategoryKey;
+}
+
 interface Props {
   target: TargetId;
-  /** コピー時のトーストや入力欄のラベルに使う（例: 「キャラ1 / 外見」）。 */
+  /** コピー時のトーストや入力欄のラベルに使う（例: 「キャラ1 / 人物」）。 */
   scopeLabel?: string;
   category: WorkspaceCategoryKey;
+  /** 単一カテゴリ表示時のタグ一覧（groupCategories 未指定時に使用）。 */
   tags: WorkTag[];
+  /** 集約カテゴリ表示時：このカードに含める内部カテゴリキー一覧。 */
+  groupCategories?: readonly PromptCategoryKey[];
+  /** 集約カテゴリ表示時：内部カテゴリごとのタグ配列。 */
+  tagsByCategory?: TagGroups;
+  /** 集約カテゴリ表示時：辞書未登録タグを追加するときの格納先内部カテゴリ。 */
+  defaultInsertCategory?: PromptCategoryKey;
   dispatch: Dispatch<WorkspaceAction>;
   entries: DictEntry[];
   syntax: WeightSyntax;
@@ -34,7 +53,7 @@ interface Props {
   quickPicks?: readonly string[];
   /** one: 1つだけ選ぶ（先頭に置く）／ many: それぞれ付け外しする。 */
   quickPicksMode?: 'one' | 'many';
-  /** カテゴリ名の代わりに出す見出し（キャラ側の「被写体」など）。 */
+  /** カテゴリ名の代わりに出す見出し（集約カテゴリ名など）。 */
   title?: string;
   /** 入力欄にキャラ同士の動作（source# など）のボタンを出す。 */
   interactions?: boolean;
@@ -48,6 +67,10 @@ interface Props {
   characters?: readonly { id: string; label: string }[];
   /** Editor から共有される正規化タグ名→エイリアス一覧の索引。 */
   aliasMap?: ReadonlyMap<string, readonly string[]>;
+  /** 条件付き表示のセクション（未分類など）で親側から入力中ドラフトを保持したいときの参照。 */
+  draftRef?: RefObject<TagInputDraft>;
+  /** 入力欄の未確定ドラフト有無が変わったときの通知。 */
+  onDraftPresenceChange?: (hasDraft: boolean) => void;
 }
 
 export const CategorySection = memo(function CategorySection({
@@ -55,6 +78,9 @@ export const CategorySection = memo(function CategorySection({
   scopeLabel,
   category,
   tags,
+  groupCategories,
+  tagsByCategory,
+  defaultInsertCategory,
   dispatch,
   entries,
   syntax,
@@ -71,52 +97,149 @@ export const CategorySection = memo(function CategorySection({
   suggestedCategories,
   characters,
   aliasMap,
+  draftRef: externalDraftRef,
+  onDraftPresenceChange,
 }: Props) {
   const [open, toggleOpen] = useCategoryOpen(target, category);
   const [sorting, setSorting] = useState(false);
+  const isGrouped = Boolean(groupCategories && groupCategories.length > 0 && tagsByCategory);
+  const memberCategories = useMemo<readonly WorkspaceCategoryKey[]>(
+    () => (isGrouped && groupCategories ? groupCategories : [category]),
+    [isGrouped, groupCategories, category],
+  );
+  const insertCategory: WorkspaceCategoryKey = defaultInsertCategory ?? (groupCategories?.[0] ?? category);
+  const scope: 'base' | 'character' = target === BASE ? 'base' : 'character';
+
+  const allItems = useMemo<DisplayTagItem[]>(() => {
+    if (isGrouped && groupCategories && tagsByCategory) {
+      return groupCategories.flatMap((cat) => (tagsByCategory[cat] ?? []).map((tag) => ({ tag, category: cat })));
+    }
+    return tags.map((tag) => ({ tag, category }));
+  }, [isGrouped, groupCategories, tagsByCategory, tags, category]);
+
+  const allTags = useMemo(() => allItems.map((item) => item.tag), [allItems]);
+
   const appliedFilter = filter ?? { query: '', onlyEnabled: false };
   const filtering = isTagFilterActive(appliedFilter);
   const resolvedAliasMap = useMemo(() => aliasMap ?? buildTagAliasMap(entries), [aliasMap, entries]);
-  const visibleTags = filtering ? visibleWorkTags(tags, appliedFilter, resolvedAliasMap) : tags;
+  const visibleItems = useMemo<DisplayTagItem[]>(() => {
+    if (!filtering) return allItems;
+    const visibleSet = new Set(visibleWorkTags(allTags, appliedFilter, resolvedAliasMap));
+    return allItems.filter((item) => visibleSet.has(item.tag));
+  }, [filtering, allItems, allTags, appliedFilter, resolvedAliasMap]);
+
   useEffect(() => {
     if (filtering) setSorting(false);
   }, [filtering]);
   const [suggesting, setSuggesting] = useState(false);
-  const canSort = tags.length > 1;
+  const canSort = allItems.length > 1;
   const listRef = useRef<HTMLUListElement>(null);
-  const draftRef = useRef<TagInputDraft>({ text: '', picked: null });
-  const tagsRef = useRef(tags);
+  const internalDraftRef = useRef<TagInputDraft>({ text: '', picked: null });
+  const draftRef = externalDraftRef ?? internalDraftRef;
+  const itemsRef = useRef(allItems);
+  const tagsByCategoryRef = useRef(tagsByCategory);
   useLayoutEffect(() => {
-    tagsRef.current = tags;
+    itemsRef.current = allItems;
+    tagsByCategoryRef.current = tagsByCategory;
   });
+
+  // 集約グループ内で辞書に一致するタグを対応する内部カテゴリへ振り分ける索引
+  const dictCategoryInGroup = useMemo(() => {
+    if (!isGrouped || !groupCategories || groupCategories.length <= 1) return null;
+    const allowed = new Set<string>(groupCategories);
+    const map = new Map<string, PromptCategoryKey>();
+    for (const entry of entries) {
+      if (!allowed.has(entry.category)) continue;
+      const key = normalize(entry.tag);
+      if (!map.has(key)) map.set(key, entry.category as PromptCategoryKey);
+    }
+    return map;
+  }, [isGrouped, groupCategories, entries]);
+
+  const resolveInsertCategory = useCallback(
+    (tag: string, preferred?: CategoryKey): WorkspaceCategoryKey => {
+      const key = normalize(tag);
+      const existing =
+        itemsRef.current.find((item) => normalize(item.tag.tag) === key && !item.tag.enabled) ??
+        itemsRef.current.find((item) => normalize(item.tag.tag) === key);
+      if (existing) return existing.category;
+      if (preferred && memberCategories.includes(preferred)) return preferred;
+      if (dictCategoryInGroup) {
+        const matched = dictCategoryInGroup.get(key);
+        if (matched) return matched;
+      }
+      return insertCategory;
+    },
+    [memberCategories, dictCategoryInGroup, insertCategory],
+  );
+
+  const duplicateIds = useMemo(() => {
+    const seen = new Set<string>();
+    const dupes = new Set<string>();
+    for (const item of allItems) {
+      if (seen.has(item.tag.id)) dupes.add(item.tag.id);
+      else seen.add(item.tag.id);
+    }
+    return dupes;
+  }, [allItems]);
+
   const bodyId = useId();
   const label = title ?? categoryLabel(category);
   const fullLabel = scopeLabel ? `${scopeLabel} / ${label}` : label;
-  const enabledTags = tags.filter((t) => t.enabled);
+  const enabledTags = allTags.filter((t) => t.enabled);
   const enabledCount = enabledTags.length;
-  const summarySource = filtering ? visibleTags : enabledTags;
+  const summarySource = filtering ? visibleItems.map((item) => item.tag) : enabledTags;
   const summaryTags = summarySource.slice(0, 2).map((t) => t.tag);
   const remainingCount = summarySource.length - summaryTags.length;
-  const allOn = tags.length > 0 && enabledCount === tags.length;
+  const allOn = allTags.length > 0 && enabledCount === allTags.length;
   const sortLabel = sorting ? '完了' : '並べ替え';
   const toggleAllLabel = allOn ? '全OFF' : '全ON';
-  const text = open ? buildCategoryPrompt(tags, syntax) : '';
-  const destinations = useMemo(
-    () =>
-      category === 'unclassified'
-        ? (target === BASE ? PROMPT_CATEGORY_KEYS : CHARACTER_CATEGORY_KEYS).filter((key) => key !== 'unclassified')
-        : undefined,
-    [category, target],
+
+  const text = useMemo(() => {
+    if (!open) return '';
+    if (isGrouped && groupCategories && tagsByCategory) {
+      const canonical = PROMPT_CATEGORY_KEYS.filter((k) => groupCategories.includes(k));
+      return buildPrompt(tagsByCategory, syntax, canonical);
+    }
+    return buildCategoryPrompt(tags, syntax);
+  }, [open, isGrouped, groupCategories, tagsByCategory, syntax, tags]);
+
+  const destinations = useMemo<readonly PromptCategoryKey[] | undefined>(() => {
+    if (category !== 'unclassified') return undefined;
+    const groups = target === BASE ? BASE_CATEGORY_GROUPS : CHARACTER_CATEGORY_GROUPS;
+    return groups.map((g) => g.defaultCategory);
+  }, [category, target]);
+
+  const formatMoveLabel = useCallback(
+    (key: PromptCategoryKey) => editorGroupLabel(scope, key),
+    [scope],
   );
+
   const moveTargets = useMemo<MoveTargetGroup[] | undefined>(() => {
     if (category === 'negative') return undefined;
-    const ownKeys = (target === BASE ? PROMPT_CATEGORY_KEYS : CHARACTER_CATEGORY_KEYS).filter((key) => key !== category);
+    const toMoveOption = (
+      optTarget: TargetId,
+      g: (typeof BASE_CATEGORY_GROUPS)[number],
+    ) => {
+      const memberDictCats = g.categories.filter((c): c is Exclude<PromptCategoryKey, 'unclassified'> => c !== 'unclassified');
+      return {
+        target: optTarget,
+        category: g.defaultCategory,
+        label: g.label,
+        ...(memberDictCats.length > 1 ? { categories: memberDictCats } : {}),
+      };
+    };
+    const baseMoveGroups = [...BASE_CATEGORY_GROUPS, UNCLASSIFIED_CATEGORY_GROUP];
+    const charMoveGroups = [...CHARACTER_CATEGORY_GROUPS, UNCLASSIFIED_CATEGORY_GROUP];
+    const ownGroups = (target === BASE ? baseMoveGroups : charMoveGroups).filter(
+      (g) => !memberCategories.includes(g.id),
+    );
     const ownLabel = target === BASE ? 'ベース' : characters?.find((ch) => ch.id === target)?.label || scopeLabel || 'このキャラ';
     const groups: MoveTargetGroup[] = [
       {
         id: target,
         label: ownLabel,
-        options: ownKeys.map((key) => ({ target, category: key, label: categoryLabel(key) })),
+        options: ownGroups.map((g) => toMoveOption(target, g)),
       },
     ];
     if (characters) {
@@ -124,7 +247,7 @@ export const CategorySection = memo(function CategorySection({
         groups.push({
           id: BASE,
           label: 'ベース',
-          options: PROMPT_CATEGORY_KEYS.map((key) => ({ target: BASE, category: key, label: categoryLabel(key) })),
+          options: baseMoveGroups.map((g) => toMoveOption(BASE, g)),
         });
       }
       for (const ch of characters) {
@@ -132,71 +255,160 @@ export const CategorySection = memo(function CategorySection({
         groups.push({
           id: ch.id,
           label: ch.label,
-          options: CHARACTER_CATEGORY_KEYS.map((key) => ({ target: ch.id, category: key, label: categoryLabel(key) })),
+          options: charMoveGroups.map((g) => toMoveOption(ch.id, g)),
         });
       }
     }
     return groups;
-  }, [category, target, scopeLabel, characters]);
+  }, [category, target, memberCategories, scopeLabel, characters]);
 
-  const handleToggle = useCallback(
-    (id: string) => dispatch({ type: 'toggle', target, category, id }),
-    [dispatch, target, category],
-  );
-  const handleWeight = useCallback(
-    (id: string, weight: number) => dispatch({ type: 'setWeight', target, category, id, weight }),
-    [dispatch, target, category],
-  );
-  const handleEdit = useCallback(
-    (id: string, nextTag: string) => {
-      if (!nextTag.trim()) return 'タグを入力してください';
-      if (tagsRef.current.some((other) => other.id !== id && normalize(other.tag) === normalize(nextTag))) {
-        return '同じタグがこのカテゴリにあります';
-      }
-      dispatch({ type: 'setTag', target, category, id, tag: nextTag });
-      return null;
-    },
-    [dispatch, target, category],
-  );
-  const handleRemove = useCallback(
-    (id: string) => dispatch({ type: 'remove', target, category, id }),
-    [dispatch, target, category],
-  );
   const handleMoveCategory = useCallback(
     (id: string, to: PromptCategoryKey) =>
       dispatch({ type: 'moveTag', fromTarget: target, fromCategory: 'unclassified', id, toTarget: target, toCategory: to }),
     [dispatch, target],
   );
-  const handleMoveTag = useCallback(
-    (id: string, toTarget: TargetId, toCategory: PromptCategoryKey) => {
-      if (category !== 'negative') {
-        dispatch({ type: 'moveTag', fromTarget: target, fromCategory: category, id, toTarget, toCategory });
+
+  const rowHandlersByCategory = useMemo(() => {
+    const map = new Map<
+      WorkspaceCategoryKey,
+      {
+        onToggle: (id: string) => void;
+        onWeight: (id: string, weight: number) => void;
+        onEdit: (id: string, nextTag: string) => string | null;
+        onRemove: (id: string) => void;
+        onMoveTag: (id: string, toTarget: TargetId, toCategory: PromptCategoryKey) => void;
+        onMove: (id: string, delta: -1 | 1) => void;
+        onDrag: (id: string, clientY: number) => void;
       }
-    },
-    [dispatch, target, category],
-  );
-  const handleMove = useCallback(
-    (id: string, delta: -1 | 1) => dispatch({ type: 'move', target, category, id, delta }),
-    [dispatch, target, category],
-  );
-  const handleDrag = useCallback(
-    (id: string, clientY: number) => {
-      const rows = Array.from(listRef.current?.children ?? []);
-      const to = rows.findIndex((row) => {
-        const r = row.getBoundingClientRect();
-        return clientY >= r.top && clientY < r.bottom;
+    >();
+    for (const cat of memberCategories) {
+      map.set(cat, {
+        onToggle: (id) => dispatch({ type: 'toggle', target, category: cat, id }),
+        onWeight: (id, weight) => dispatch({ type: 'setWeight', target, category: cat, id, weight }),
+        onEdit: (id, nextTag) => {
+          const trimmed = nextTag.trim();
+          if (!trimmed) return 'タグを入力してください';
+          const currentItem = itemsRef.current.find((item) => item.category === cat && item.tag.id === id);
+          const unchangedNormalized = currentItem ? normalize(currentItem.tag.tag) === normalize(trimmed) : false;
+          if (
+            !unchangedNormalized &&
+            itemsRef.current.some(
+              (other) =>
+                !(other.category === cat && other.tag.id === id) && normalize(other.tag.tag) === normalize(trimmed),
+            )
+          ) {
+            return '同じタグがこのカテゴリにあります';
+          }
+          if (!currentItem || currentItem.tag.tag !== trimmed) {
+            dispatch({ type: 'setTag', target, category: cat, id, tag: trimmed });
+          }
+          return null;
+        },
+        onRemove: (id) => dispatch({ type: 'remove', target, category: cat, id }),
+        onMoveTag: (id, toTarget, toCategory) => {
+          if (cat !== 'negative') {
+            dispatch({ type: 'moveTag', fromTarget: target, fromCategory: cat, id, toTarget, toCategory });
+          }
+        },
+        onMove: (id, delta) => {
+          const current = itemsRef.current;
+          const from = current.findIndex((item) => item.category === cat && item.tag.id === id);
+          const to = from + delta;
+          if (from < 0 || to < 0 || to >= current.length) return;
+          const src = current[from]!;
+          const dst = current[to]!;
+          if (src.category === dst.category) {
+            dispatch({ type: 'move', target, category: src.category, id, delta });
+            return;
+          }
+          if (src.category !== 'negative' && dst.category !== 'negative' && tagsByCategoryRef.current) {
+            const destList = tagsByCategoryRef.current[dst.category] ?? [];
+            const destIdx = destList.findIndex((t) => t.id === dst.tag.id);
+            if (destIdx < 0) return;
+            const insertIndex = delta > 0 ? destIdx + 1 : destIdx;
+            dispatch({
+              type: 'moveTag',
+              fromTarget: target,
+              fromCategory: src.category,
+              id,
+              toTarget: target,
+              toCategory: dst.category,
+              index: insertIndex,
+              preserveDuplicate: true,
+            });
+          }
+        },
+        onDrag: (id, clientY) => {
+          const rows = Array.from(listRef.current?.children ?? []);
+          const to = rows.findIndex((row) => {
+            const r = row.getBoundingClientRect();
+            return clientY >= r.top && clientY < r.bottom;
+          });
+          const current = itemsRef.current;
+          let from = current.findIndex((item) => item.category === cat && item.tag.id === id);
+          if (from < 0) from = current.findIndex((item) => item.tag.id === id);
+          if (to < 0 || from < 0 || to === from) return;
+          const src = current[from]!;
+          const dst = current[to]!;
+          if (src.category === dst.category) {
+            if (isGrouped && tagsByCategoryRef.current && src.category !== 'negative') {
+              const catList = tagsByCategoryRef.current[src.category] ?? [];
+              const catTo = catList.findIndex((t) => t.id === dst.tag.id);
+              if (catTo >= 0) dispatch({ type: 'moveTo', target, category: src.category, id, index: catTo });
+            } else {
+              dispatch({ type: 'moveTo', target, category: src.category, id, index: to });
+            }
+            return;
+          }
+          if (src.category !== 'negative' && dst.category !== 'negative' && tagsByCategoryRef.current) {
+            const destList = tagsByCategoryRef.current[dst.category] ?? [];
+            const destIdx = destList.findIndex((t) => t.id === dst.tag.id);
+            if (destIdx >= 0) {
+              const insertIndex = to > from ? destIdx + 1 : destIdx;
+              dispatch({
+                type: 'moveTag',
+                fromTarget: target,
+                fromCategory: src.category,
+                id,
+                toTarget: target,
+                toCategory: dst.category,
+                index: insertIndex,
+                preserveDuplicate: true,
+                drag: true,
+              });
+            }
+          }
+        },
       });
-      const from = tagsRef.current.findIndex((t) => t.id === id);
-      if (to >= 0 && from >= 0 && to !== from) dispatch({ type: 'moveTo', target, category, id, index: to });
+    }
+    return map;
+  }, [memberCategories, dispatch, target, isGrouped]);
+  const addGroupCategories = isGrouped && groupCategories && groupCategories.length > 1 ? groupCategories : undefined;
+  const groupCategoriesForAdd = useCallback(
+    (tag: string) => {
+      if (!addGroupCategories) return undefined;
+      const key = normalize(tag);
+      return itemsRef.current.some((item) => normalize(item.tag.tag) === key) ? addGroupCategories : undefined;
     },
-    [dispatch, target, category],
+    [addGroupCategories],
   );
   const handleAdd = useCallback(
     (tag: string, weight: number) => {
-      dispatch({ type: 'add', target, category, tag, weight });
+      const dest = resolveInsertCategory(tag);
+      const gc = groupCategoriesForAdd(tag);
+      dispatch({ type: 'add', target, category: dest, tag, weight, ...(gc ? { groupCategories: gc } : {}) });
       onAdded?.(tag);
     },
-    [dispatch, target, category, onAdded],
+    [dispatch, target, resolveInsertCategory, groupCategoriesForAdd, onAdded],
+  );
+  const handlePick = useCallback(
+    (tag: string, weight: number, pickedCategory: CategoryKey) => {
+      const dest = resolveInsertCategory(tag, pickedCategory);
+      const gc = groupCategoriesForAdd(tag);
+      dispatch({ type: 'add', target, category: dest, tag, weight, ...(gc ? { groupCategories: gc } : {}) });
+      onAdded?.(tag);
+    },
+    [dispatch, target, resolveInsertCategory, groupCategoriesForAdd, onAdded],
   );
   const handleAddMany = useCallback(
     (items: ReadonlyArray<{ tag: string; weight: number }>) => {
@@ -208,13 +420,22 @@ export const CategorySection = memo(function CategorySection({
       }
       dispatch({
         type: 'addMany',
-        items: items.map(({ tag, weight }) => ({ target, category, tag, weight })),
+        items: items.map(({ tag, weight }) => {
+          const gc = groupCategoriesForAdd(tag);
+          return {
+            target,
+            category: resolveInsertCategory(tag),
+            tag,
+            weight,
+            ...(gc ? { groupCategories: gc } : {}),
+          };
+        }),
       });
       if (onAdded) {
         for (const { tag } of items) onAdded(tag);
       }
     },
-    [dispatch, target, category, handleAdd, onAdded],
+    [dispatch, target, resolveInsertCategory, groupCategoriesForAdd, handleAdd, onAdded],
   );
 
   const pasteTags = async () => {
@@ -234,9 +455,35 @@ export const CategorySection = memo(function CategorySection({
 
     dispatch({
       type: 'addMany',
-      items: parsed.map(({ tag, weight }) => ({ target, category, tag, weight })),
+      items: parsed.map(({ tag, weight }) => {
+        const gc = groupCategoriesForAdd(tag);
+        return {
+          target,
+          category: resolveInsertCategory(tag),
+          tag,
+          weight,
+          ...(gc ? { groupCategories: gc } : {}),
+        };
+      }),
     });
   };
+
+  const toggleAll = () => {
+    if (isGrouped && groupCategories && groupCategories.length > 1) {
+      dispatch({ type: 'setAllCategories', target, categories: groupCategories, enabled: !allOn });
+    } else {
+      dispatch({ type: 'setAll', target, category, enabled: !allOn });
+    }
+  };
+
+  const suggestCategories = useMemo<readonly CategoryKey[] | undefined>(() => {
+    if (category === 'unclassified') return undefined;
+    if (isGrouped && groupCategories) {
+      const filtered = groupCategories.filter((k): k is Exclude<PromptCategoryKey, 'unclassified'> => k !== 'unclassified');
+      return filtered.length > 0 ? filtered : undefined;
+    }
+    return undefined;
+  }, [category, isGrouped, groupCategories]);
 
   return (
     <section className={`card category${suggesting ? ' is-suggesting' : ''}`} data-category={category}>
@@ -256,14 +503,14 @@ export const CategorySection = memo(function CategorySection({
             <span className="disclosure-label">{label}</span>
             {open ? (
               filtering ? (
-                <span className="count">該当 {visibleTags.length}件</span>
+                <span className="count">該当 {visibleItems.length}件</span>
               ) : (
-                <span className="count">{enabledCount}/{tags.length}</span>
+                <span className="count">{enabledCount}/{allTags.length}</span>
               )
             ) : (
               <span className="collapsed-summary">
                 {filtering ? (
-                  <span className="count">該当 {visibleTags.length}件</span>
+                  <span className="count">該当 {visibleItems.length}件</span>
                 ) : (
                   <span className="count">{enabledCount}件ON</span>
                 )}
@@ -273,49 +520,51 @@ export const CategorySection = memo(function CategorySection({
             )}
           </button>
         </h3>
-        {open && <div className="head-actions">
-          {(canSort || sorting) && !filtering && (
+        {open && (
+          <div className="head-actions">
+            {(canSort || sorting) && !filtering && (
+              <button
+                type="button"
+                className="icon-btn"
+                aria-label={sortLabel}
+                title={sortLabel}
+                aria-pressed={sorting}
+                onClick={() => setSorting((v) => !v)}
+              >
+                {sorting ? <CheckIcon /> : <SortIcon />}
+              </button>
+            )}
             <button
               type="button"
               className="icon-btn"
-              aria-label={sortLabel}
-              title={sortLabel}
-              aria-pressed={sorting}
-              onClick={() => setSorting((v) => !v)}
+              aria-label={toggleAllLabel}
+              title={toggleAllLabel}
+              disabled={allTags.length === 0}
+              onClick={toggleAll}
             >
-              {sorting ? <CheckIcon /> : <SortIcon />}
+              <ToggleAllIcon enable={!allOn} />
             </button>
-          )}
-          <button
-            type="button"
-            className="icon-btn"
-            aria-label={toggleAllLabel}
-            title={toggleAllLabel}
-            disabled={tags.length === 0}
-            onClick={() => dispatch({ type: 'setAll', target, category, enabled: !allOn })}
-          >
-            <ToggleAllIcon enable={!allOn} />
-          </button>
-          <button
-            type="button"
-            className="icon-btn"
-            aria-label="コピー"
-            title="コピー"
-            disabled={!text}
-            onClick={() => onCopy(text, fullLabel)}
-          >
-            <CopyIcon />
-          </button>
-          <button
-            type="button"
-            className="icon-btn"
-            aria-label="貼り付け"
-            title="貼り付け"
-            onClick={pasteTags}
-          >
-            <PasteIcon />
-          </button>
-        </div>}
+            <button
+              type="button"
+              className="icon-btn"
+              aria-label="コピー"
+              title="コピー"
+              disabled={!text}
+              onClick={() => onCopy(text, fullLabel)}
+            >
+              <CopyIcon />
+            </button>
+            <button
+              type="button"
+              className="icon-btn"
+              aria-label="貼り付け"
+              title="貼り付け"
+              onClick={pasteTags}
+            >
+              <PasteIcon />
+            </button>
+          </div>
+        )}
       </div>
 
       {open && (
@@ -323,22 +572,45 @@ export const CategorySection = memo(function CategorySection({
           {quickPicks && (
             <div className="quick-picks" role="group" aria-label={`${fullLabel}のよく使うタグ`}>
               {quickPicks.map((pick) => {
-                const existing = tags.find((t) => normalize(t.tag) === normalize(pick));
-                const on = !!existing && (quickPicksMode === 'one' || existing.enabled);
+                const matches = allItems.filter((item) => normalize(item.tag.tag) === normalize(pick));
+                const enabledMatches = matches.filter((item) => item.tag.enabled);
+                const on = quickPicksMode === 'one' ? matches.length > 0 : enabledMatches.length > 0;
+                const promptCategories = memberCategories.filter((c): c is PromptCategoryKey => c !== 'negative');
                 return (
                   <button
                     key={pick}
                     type="button"
-                    className={`btn btn-small${on ? ' btn-primary' : ''}`}
+                    className={`btn btn-small quick-pick-chip${on ? ' btn-primary' : ''}`}
                     aria-pressed={on}
                     onClick={() => {
                       if (quickPicksMode === 'one') {
-                        dispatch({ type: 'pickOne', target, category, group: quickPicks, tag: on ? null : pick });
-                      } else if (existing && on) {
-                        dispatch({ type: 'remove', target, category, id: existing.id });
+                        if (isGrouped && groupCategories && groupCategories.length > 1 && insertCategory !== 'negative') {
+                          dispatch({
+                            type: 'pickOneInCategories',
+                            target,
+                            categories: groupCategories,
+                            insertCategory,
+                            group: quickPicks,
+                            tag: on ? null : pick,
+                          });
+                        } else {
+                          dispatch({ type: 'pickOne', target, category: insertCategory, group: quickPicks, tag: on ? null : pick });
+                        }
+                      } else if (matches.length > 1 && promptCategories.length > 0) {
+                        dispatch({
+                          type: 'setTagEnabledInCategories',
+                          target,
+                          categories: promptCategories,
+                          tag: pick,
+                          enabled: !on,
+                        });
+                      } else if (matches.length === 1 && on) {
+                        const existingItem = matches[0]!;
+                        dispatch({ type: 'remove', target, category: existingItem.category, id: existingItem.tag.id });
                       } else {
                         // 無いなら追加、OFF なら ON に戻す（add は同じタグを重複させず ON にする）
-                        dispatch({ type: 'add', target, category, tag: pick });
+                        const targetCat = matches[0]?.category ?? resolveInsertCategory(pick);
+                        dispatch({ type: 'add', target, category: targetCat, tag: pick });
                       }
                     }}
                   >
@@ -348,41 +620,45 @@ export const CategorySection = memo(function CategorySection({
               })}
             </div>
           )}
-          {filtering && tags.length > 0 && visibleTags.length === 0 && (
+          {filtering && allTags.length > 0 && visibleItems.length === 0 && (
             <p className="hint">該当なし</p>
           )}
-          {visibleTags.length > 0 && (
+          {visibleItems.length > 0 && (
             <ul className="tag-list" ref={listRef}>
-              {visibleTags.map((t, i) => {
+              {visibleItems.map(({ tag: t, category: itemCat }, i) => {
                 const entry = destinations && suggestedCategories && !isKnown(t.tag)
                   ? suggestedCategories[t.id]
                   : undefined;
-                const suggestedCategory = entry && entry.tag === normalize(t.tag) && destinations?.includes(entry.category)
+                const suggestedCategory = entry && entry.tag === normalize(t.tag)
                   ? entry.category
                   : undefined;
+                const rowHandlers = rowHandlersByCategory.get(itemCat)!;
+                const rowKey = duplicateIds.has(t.id) ? `${itemCat}:${t.id}` : t.id;
                 return (
                   <TagRow
-                    key={t.id}
+                    key={rowKey}
                     tag={t}
                     aliases={resolveTagAliases(t.tag, resolvedAliasMap)}
                     query={appliedFilter.query}
                     sorting={sorting && canSort && !filtering}
                     canMoveUp={i > 0}
-                    canMoveDown={i < visibleTags.length - 1}
-                    onMove={handleMove}
-                    onDrag={handleDrag}
-                    onToggle={handleToggle}
-                    onWeight={handleWeight}
-                    onEdit={handleEdit}
-                    onRemove={handleRemove}
-                    currentCategory={category}
+                    canMoveDown={i < visibleItems.length - 1}
+                    onMove={rowHandlers.onMove}
+                    onDrag={rowHandlers.onDrag}
+                    onToggle={rowHandlers.onToggle}
+                    onWeight={rowHandlers.onWeight}
+                    onEdit={rowHandlers.onEdit}
+                    onRemove={rowHandlers.onRemove}
+                    currentCategory={itemCat}
+                    currentCategoryLabel={isGrouped ? label : undefined}
                     isKnown={isKnown(t.tag)}
                     onSaveDictionary={onSaveDictionary}
                     moveDestinations={destinations}
+                    formatMoveCategoryLabel={isGrouped || category === 'unclassified' ? formatMoveLabel : undefined}
                     suggestedCategory={suggestedCategory}
                     onMoveCategory={destinations ? handleMoveCategory : undefined}
                     moveTargets={moveTargets}
-                    onMoveTag={moveTargets ? handleMoveTag : undefined}
+                    onMoveTag={moveTargets ? rowHandlers.onMoveTag : undefined}
                   />
                 );
               })}
@@ -390,13 +666,16 @@ export const CategorySection = memo(function CategorySection({
           )}
           {!sorting && (
             <TagInput
-              category={category === 'unclassified' ? undefined : category}
+              category={category === 'unclassified' ? undefined : (suggestCategories ? undefined : category)}
+              categories={suggestCategories}
               label={fullLabel}
               entries={entries}
               onExpandedChange={setSuggesting}
               interactions={interactions}
               draftRef={draftRef}
+              onDraftPresenceChange={onDraftPresenceChange}
               onAdd={handleAdd}
+              onPick={isGrouped ? handlePick : undefined}
               onAddMany={handleAddMany}
             />
           )}

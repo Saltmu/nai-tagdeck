@@ -29,7 +29,7 @@
 
 @media (min-width: 768px) {
   .app-header {
-    padding: 0.6rem max(1.25rem, env(safe-area-inset-right)) 0.6rem max(1.25rem, env(safe-area-inset-left));
+    padding: 0.45rem max(1.25rem, env(safe-area-inset-right)) 0.45rem max(1.25rem, env(safe-area-inset-left));
   }
 
   .app-title {

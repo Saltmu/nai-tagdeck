@@ -10,15 +10,26 @@
   outline: none;
 }
 
-/* 固定ヘッダーの高さを変えない 40px */
+/* 固定ヘッダーの高さに揃えたピル表示 */
 .seed-lock {
   position: relative;
   flex: none;
-  height: 40px;
-  min-height: 40px;
-  padding: 0 0.55rem;
+  height: 34px;
+  min-height: 34px;
+  padding: 0 0.6rem;
   gap: 0.3rem;
+  border-color: var(--accent-border);
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: var(--text-sm);
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
+}
+
+.seed-lock:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
 }
 
 .seed-lock-extra {
@@ -29,7 +40,7 @@
 
 @media (max-width: 767px) {
   .seed-lock {
-    width: 40px;
+    width: 34px;
     padding: 0;
   }
 

@@ -1,5 +1,10 @@
 import type { Character, PromptCategoryKey, TagGroups, TargetId, WorkTag, Workspace, WorkspaceCategoryKey } from '../types';
-import { CHARACTER_CATEGORY_KEYS, LEGACY_DRESS_STATE_CATEGORY, PROMPT_CATEGORY_KEYS } from './categories';
+import {
+  CHARACTER_CATEGORY_KEYS,
+  LEGACY_DRESS_STATE_CATEGORY,
+  PROMPT_CATEGORY_KEYS,
+  findEditorCategoryGroup,
+} from './categories';
 import { newId, normalizeId } from './id';
 import { clampWeight, parseTagList } from './prompt';
 import { splitInteraction } from './interaction';
@@ -14,7 +19,7 @@ export const BASE: TargetId = 'base';
 export const NEGATIVE: TargetId = 'negative';
 
 type TagAction =
-  | { type: 'add'; tag: string; weight?: number }
+  | { type: 'add'; tag: string; weight?: number; groupCategories?: readonly PromptCategoryKey[] }
   | { type: 'toggle'; id: string }
   | { type: 'setWeight'; id: string; weight: number }
   | { type: 'setTag'; id: string; tag: string }
@@ -31,12 +36,29 @@ export interface AddTagItem {
   category: WorkspaceCategoryKey;
   tag: string;
   weight?: number;
+  groupCategories?: readonly PromptCategoryKey[];
 }
 
 export type WorkspaceAction =
   /** category が 'negative' のときは target によらずネガティブを操作する。 */
   | (TagAction & { target: TargetId; category: WorkspaceCategoryKey })
   | { type: 'addMany'; items: readonly AddTagItem[] }
+  | { type: 'setAllCategories'; target: TargetId; categories: readonly PromptCategoryKey[]; enabled: boolean }
+  | {
+      type: 'setTagEnabledInCategories';
+      target: TargetId;
+      categories: readonly PromptCategoryKey[];
+      tag: string;
+      enabled: boolean;
+    }
+  | {
+      type: 'pickOneInCategories';
+      target: TargetId;
+      categories: readonly PromptCategoryKey[];
+      insertCategory: PromptCategoryKey;
+      group: readonly string[];
+      tag: string | null;
+    }
   | {
       type: 'moveTag';
       fromTarget: TargetId;
@@ -44,6 +66,11 @@ export type WorkspaceAction =
       id: string;
       toTarget: TargetId;
       toCategory: PromptCategoryKey;
+      index?: number;
+      /** 集約カテゴリ内の並べ替えなど、同名の別タグが移動先にあっても消さずに保持する。 */
+      preserveDuplicate?: boolean;
+      /** 集約カテゴリ内のドラッグ並べ替え。連続ドラッグを Undo で 1 ステップにまとめる。 */
+      drag?: boolean;
     }
   | { type: 'addCharacter' }
   | { type: 'duplicateCharacter'; id: string }
@@ -100,14 +127,19 @@ export function normalizeCenter(raw: unknown): { x: number; y: number } | undefi
 
 // ---- 保存データの読み込み ----
 
-function normalizeTags(list: unknown[]): WorkTag[] {
+function normalizeTags(list: unknown[], seenIds?: Set<string>): WorkTag[] {
   return list.flatMap((item): WorkTag[] => {
     if (!item || typeof item !== 'object') return [];
     const t = item as Record<string, unknown>;
     if (typeof t.tag !== 'string' || !t.tag.trim()) return [];
+    let id = normalizeId(t.id);
+    if (seenIds) {
+      while (seenIds.has(id)) id = newId();
+      seenIds.add(id);
+    }
     return [
       {
-        id: normalizeId(t.id),
+        id,
         tag: t.tag.trim(),
         enabled: t.enabled !== false,
         weight: clampWeight(typeof t.weight === 'number' ? t.weight : 1),
@@ -120,13 +152,14 @@ function normalizeGroups(raw: unknown): TagGroups {
   const groups = emptyGroups();
   if (!raw || typeof raw !== 'object') return groups;
   const obj = raw as Record<string, unknown>;
+  const seenIds = new Set<string>();
   for (const key of PROMPT_CATEGORY_KEYS) {
     const list = obj[key];
-    if (Array.isArray(list)) groups[key] = normalizeTags(list);
+    if (Array.isArray(list)) groups[key] = normalizeTags(list, seenIds);
   }
   // 統合前のプロンプトと同じ順序になるよう、衣装の後ろに着衣状態をつなぐ。
   const dressState = obj[LEGACY_DRESS_STATE_CATEGORY];
-  if (Array.isArray(dressState)) groups.outfit.push(...normalizeTags(dressState));
+  if (Array.isArray(dressState)) groups.outfit.push(...normalizeTags(dressState, seenIds));
   return groups;
 }
 
@@ -143,7 +176,7 @@ export function hasNegative(raw: unknown): boolean {
 export function normalizeWorkspace(raw: unknown, fallbackNegative?: readonly WorkTag[]): Workspace {
   const negative = () =>
     hasNegative(raw)
-      ? normalizeTags((raw as { negative: unknown[] }).negative)
+      ? normalizeTags((raw as { negative: unknown[] }).negative, new Set<string>())
       : fallbackNegative ? fallbackNegative.map((t) => ({ ...t })) : defaultNegativeTags();
   if (!raw || typeof raw !== 'object') return { ...emptyWorkspace(), negative: negative() };
   const obj = raw as Record<string, unknown>;
@@ -195,7 +228,11 @@ function reduceTags(tags: WorkTag[], action: TagAction): WorkTag[] {
       return tags.map((t) => (t.id === action.id ? { ...t, weight: clampWeight(action.weight) } : t));
     case 'setTag': {
       const tag = action.tag.trim();
-      if (!tag || tags.some((t) => t.id !== action.id && normalize(t.tag) === normalize(tag))) return tags;
+      if (!tag) return tags;
+      const current = tags.find((t) => t.id === action.id);
+      if (!current || current.tag === tag) return tags;
+      const sameNormalized = normalize(current.tag) === normalize(tag);
+      if (!sameNormalized && tags.some((t) => t.id !== action.id && normalize(t.tag) === normalize(tag))) return tags;
       return tags.map((t) => (t.id === action.id ? { ...t, tag } : t));
     }
     case 'remove':
@@ -282,6 +319,8 @@ function moveTagBetweenGroups(
   id: string,
   toTarget: TargetId,
   toCategory: PromptCategoryKey,
+  index?: number,
+  preserveDuplicate = false,
 ): Workspace {
   if (fromTarget === toTarget && fromCategory === toCategory) return state;
   const fromKeys = allowedPromptCategories(state, fromTarget);
@@ -297,9 +336,32 @@ function moveTagBetweenGroups(
   if (fromTarget !== BASE && toTarget === BASE && splitInteraction(tag.tag).interaction !== null) return state;
 
   const key = normalize(tag.tag);
-  const exists = destList.some((t) => normalize(t.tag) === key);
+  let exists = false;
+  if (!preserveDuplicate) {
+    const destScope = toTarget === BASE ? 'base' : 'character';
+    const destGroup = findEditorCategoryGroup(destScope, toCategory);
+    const checkCategories = destGroup.categories.includes(toCategory) ? destGroup.categories : [toCategory];
+    exists = checkCategories.some((cat) => {
+      if (fromTarget === toTarget && cat === fromCategory) return false;
+      const list = tagsOf(state, toTarget, cat);
+      return list ? list.some((t) => normalize(t.tag) === key) : false;
+    });
+  }
   const nextSource = sourceList.filter((t) => t.id !== tag.id);
-  const nextDest = exists ? destList : [...destList, tag];
+  const idCollidesInTarget =
+    fromTarget !== toTarget &&
+    toKeys.some((cat) => (tagsOf(state, toTarget, cat) ?? []).some((t) => t.id === tag.id));
+  const movedTag = idCollidesInTarget ? { ...tag, id: newId() } : tag;
+  let nextDest: WorkTag[];
+  if (exists) {
+    nextDest = destList;
+  } else if (index !== undefined) {
+    const insertAt = Math.min(Math.max(index, 0), destList.length);
+    nextDest = [...destList];
+    nextDest.splice(insertAt, 0, movedTag);
+  } else {
+    nextDest = [...destList, movedTag];
+  }
 
   if (fromTarget === toTarget) {
     if (fromTarget === BASE) {
@@ -334,6 +396,81 @@ function moveTagBetweenGroups(
   return next;
 }
 
+function setTagEnabledAcrossGroups(
+  groups: TagGroups,
+  categories: readonly PromptCategoryKey[],
+  tag: string,
+  enabled: boolean,
+): TagGroups {
+  const key = normalize(tag);
+  let next = groups;
+  let changed = false;
+  for (const cat of categories) {
+    const before = groups[cat];
+    if (!before.some((t) => normalize(t.tag) === key && t.enabled !== enabled)) continue;
+    if (!changed) {
+      next = { ...groups };
+      changed = true;
+    }
+    next[cat] = before.map((t) => (normalize(t.tag) === key ? { ...t, enabled } : t));
+  }
+  return changed ? next : groups;
+}
+
+function pickOneAcrossGroups(
+  groups: TagGroups,
+  categories: readonly PromptCategoryKey[],
+  insertCategory: PromptCategoryKey,
+  group: readonly string[],
+  tag: string | null,
+): TagGroups {
+  const targetCategories = Array.from(new Set<PromptCategoryKey>([...categories, insertCategory]));
+  const groupSet = new Set(group.map(normalize));
+  let picked: WorkTag | null = null;
+  if (tag !== null) {
+    const key = normalize(tag);
+    let existing: WorkTag | undefined;
+    for (const cat of targetCategories) {
+      existing = groups[cat].find((t) => normalize(t.tag) === key);
+      if (existing) break;
+    }
+    picked = existing
+      ? (existing.enabled ? existing : { ...existing, enabled: true })
+      : { id: newId(), tag, enabled: true, weight: 1 };
+  }
+  let next = groups;
+  let changed = false;
+  for (const cat of targetCategories) {
+    const before = groups[cat];
+    const rest = before.filter((t) => !groupSet.has(normalize(t.tag)));
+    const after = cat === insertCategory && picked ? [picked, ...rest] : rest;
+    if (after.length !== before.length || after.some((t, i) => t !== before[i])) {
+      if (!changed) {
+        next = { ...groups };
+        changed = true;
+      }
+      next[cat] = after;
+    }
+  }
+  return changed ? next : groups;
+}
+
+function addTagInGroup(
+  groups: TagGroups,
+  category: PromptCategoryKey,
+  tag: string,
+  weight: number | undefined,
+  groupCategories: readonly PromptCategoryKey[],
+): TagGroups {
+  const trimmed = tag.trim();
+  if (!trimmed) return groups;
+  const key = normalize(trimmed);
+  if (groupCategories.some((cat) => groups[cat].some((t) => normalize(t.tag) === key))) {
+    return setTagEnabledAcrossGroups(groups, groupCategories, trimmed, true);
+  }
+  return updateGroups(groups, category, { type: 'add', tag: trimmed, weight });
+}
+
 function applyTagAction(
   state: Workspace,
   action: TagAction & { target: TargetId; category: WorkspaceCategoryKey },
@@ -342,6 +479,21 @@ function applyTagAction(
   if (category === 'negative') {
     const negative = reduceTags(state.negative, action);
     return negative === state.negative ? state : { ...state, negative };
+  }
+  if (action.type === 'add' && action.groupCategories && action.groupCategories.length > 1) {
+    const allowed = allowedPromptCategories(state, target);
+    if (!allowed) return state;
+    const validGroup = action.groupCategories.filter((c) => allowed.includes(c));
+    if (validGroup.length > 1) {
+      if (target === BASE) {
+        const base = addTagInGroup(state.base, category, action.tag, action.weight, validGroup);
+        return base === state.base ? state : { ...state, base };
+      }
+      return updateCharacter(state, target, (c) => {
+        const tags = addTagInGroup(c.tags, category, action.tag, action.weight, validGroup);
+        return tags === c.tags ? c : { ...c, tags };
+      });
+    }
   }
   if (target === BASE) {
     const base = updateGroups(state.base, category, action);
@@ -420,7 +572,43 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
         action.id,
         action.toTarget,
         action.toCategory,
+        action.index,
+        action.preserveDuplicate,
       );
+    case 'setAllCategories': {
+      let next = state;
+      for (const category of action.categories) {
+        next = applyTagAction(next, { type: 'setAll', target: action.target, category, enabled: action.enabled });
+      }
+      return next;
+    }
+    case 'setTagEnabledInCategories': {
+      const allowed = allowedPromptCategories(state, action.target);
+      if (!allowed) return state;
+      const categories = action.categories.filter((c) => allowed.includes(c));
+      if (categories.length === 0) return state;
+      if (action.target === BASE) {
+        const base = setTagEnabledAcrossGroups(state.base, categories, action.tag, action.enabled);
+        return base === state.base ? state : { ...state, base };
+      }
+      return updateCharacter(state, action.target, (c) => {
+        const tags = setTagEnabledAcrossGroups(c.tags, categories, action.tag, action.enabled);
+        return tags === c.tags ? c : { ...c, tags };
+      });
+    }
+    case 'pickOneInCategories': {
+      const allowed = allowedPromptCategories(state, action.target);
+      if (!allowed?.includes(action.insertCategory)) return state;
+      const categories = action.categories.filter((c) => allowed.includes(c));
+      if (action.target === BASE) {
+        const base = pickOneAcrossGroups(state.base, categories, action.insertCategory, action.group, action.tag);
+        return base === state.base ? state : { ...state, base };
+      }
+      return updateCharacter(state, action.target, (c) => {
+        const tags = pickOneAcrossGroups(c.tags, categories, action.insertCategory, action.group, action.tag);
+        return tags === c.tags ? c : { ...c, tags };
+      });
+    }
     case 'addMany': {
       let next = state;
       for (const item of action.items) {

@@ -88,6 +88,8 @@ export interface SuggestOptions {
   limit?: number;
   /** このカテゴリのエントリを先に並べる。 */
   category?: CategoryKey;
+  /** 集約カテゴリ向け：複数カテゴリのエントリを先に並べる（空欄時も対象）。 */
+  categories?: readonly CategoryKey[];
   /** 空欄では指定カテゴリの全登録タグを件数制限なしで返す。 */
   showCategoryOnEmpty?: boolean;
 }
@@ -95,21 +97,36 @@ export interface SuggestOptions {
 export function suggest(
   entries: readonly DictEntry[],
   query: string,
-  { limit = 8, category, showCategoryOnEmpty = false }: SuggestOptions = {},
+  { limit = 8, category, categories, showCategoryOnEmpty = false }: SuggestOptions = {},
 ): Suggestion[] {
   const q = normalize(query);
   const index = getSuggestIndex(entries);
+  const preferredList: readonly CategoryKey[] =
+    categories && categories.length > 0 ? categories : category ? [category] : [];
+  const preferredSet = preferredList.length > 0 ? new Set(preferredList) : null;
+
   if (!q) {
-    if (!showCategoryOnEmpty || !category) return [];
-    let cached = index.byCategory.get(category);
-    if (!cached) {
-      cached = entries
-        .filter((entry) => entry.category === category)
-        .sort((a, b) => a.sort_order - b.sort_order || a.tag.localeCompare(b.tag))
-        .map((entry) => ({ entry, matchedBy: 'tag' as const }));
-      index.byCategory.set(category, cached);
+    if (!showCategoryOnEmpty || preferredList.length === 0) return [];
+    const getCategorySuggestions = (cat: CategoryKey): Suggestion[] => {
+      let cached = index.byCategory.get(cat);
+      if (!cached) {
+        cached = entries
+          .filter((entry) => entry.category === cat)
+          .sort((a, b) => a.sort_order - b.sort_order || a.tag.localeCompare(b.tag))
+          .map((entry) => ({ entry, matchedBy: 'tag' as const }));
+        index.byCategory.set(cat, cached);
+      }
+      return cached;
+    };
+    if (preferredList.length === 1) return getCategorySuggestions(preferredList[0]!).slice();
+    const seen = new Set<CategoryKey>();
+    const out: Suggestion[] = [];
+    for (const cat of preferredList) {
+      if (seen.has(cat)) continue;
+      seen.add(cat);
+      for (const item of getCategorySuggestions(cat)) out.push(item);
     }
-    return cached.slice();
+    return out;
   }
 
   const hits: Array<{ entry: DictEntry; matchedBy: MatchKind; exact: boolean }> = [];
@@ -124,8 +141,8 @@ export function suggest(
     if (byExact !== 0) return byExact;
     const byRank = RANK[a.matchedBy] - RANK[b.matchedBy];
     if (byRank !== 0) return byRank;
-    if (category) {
-      const byCat = Number(b.entry.category === category) - Number(a.entry.category === category);
+    if (preferredSet) {
+      const byCat = Number(preferredSet.has(b.entry.category)) - Number(preferredSet.has(a.entry.category));
       if (byCat !== 0) return byCat;
     }
     const bySort = a.entry.sort_order - b.entry.sort_order;

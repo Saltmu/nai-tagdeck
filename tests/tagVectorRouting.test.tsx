@@ -23,6 +23,7 @@ const presets: PresetStore = {
 interface HarnessRef {
   getWorkspace: () => Workspace;
   setEntries: (next: DictEntry[]) => void;
+  addUnclassified: (tag: string) => void;
 }
 
 function Harness({ initialEntries, onReady }: { initialEntries: DictEntry[]; onReady: (ref: HarnessRef) => void }) {
@@ -37,6 +38,9 @@ function Harness({ initialEntries, onReady }: { initialEntries: DictEntry[]; onR
   onReady({
     getWorkspace: () => workspace,
     setEntries,
+    addUnclassified: (tag: string) => {
+      dispatch({ type: 'add', target: 'base', category: 'unclassified', tag });
+    },
   });
 
   const dictionary: Dictionary = {
@@ -75,14 +79,6 @@ let container: HTMLDivElement;
 let root: Root;
 let harness!: HarnessRef;
 
-async function type(input: HTMLInputElement, value: string) {
-  await act(async () => {
-    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
-    set?.call(input, value);
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-  });
-}
-
 beforeEach(async () => {
   vi.stubGlobal('ResizeObserver', class {
     observe() {}
@@ -104,33 +100,36 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-it('removes the top global tag input and suggests category moves for unclassified tags', async () => {
-  // タブ直下の全体タグ追加欄は廃止されている
+it('hides unclassified when empty, then shows it with aggregated move suggestions when unclassified tags exist', async () => {
+  // タブ直下の全体タグ追加欄は廃止されており、未分類も空のときは表示されない
   expect(container.querySelector('input[aria-label="ベースにタグを追加"]')).toBeNull();
+  expect(container.querySelector('section.category[data-category="unclassified"]')).toBeNull();
 
-  // 未分類カテゴリに追加したタグには現在の辞書から移動候補を表示し、クリックで移動できる
-  const unclassifiedInput = container.querySelector<HTMLInputElement>('input[aria-label="未分類にタグを追加"]')!;
-  expect(unclassifiedInput).not.toBeNull();
-  await type(unclassifiedInput, 'abandoned train station');
-  await act(async () => unclassifiedInput.parentElement!.querySelector<HTMLButtonElement>('button')!.click());
+  // 未分類タグが存在すると未分類セクションが現れ、現在の辞書から集約カテゴリの移動候補を表示しクリックで移動できる
+  await act(async () => {
+    harness.addUnclassified('abandoned train station');
+  });
+  expect(container.querySelector('section.category[data-category="unclassified"]')).not.toBeNull();
 
   const suggestBtn = container.querySelector<HTMLButtonElement>(
-    'button[aria-label="abandoned train station を候補カテゴリ「背景・場所」へ移動"]',
+    'button[aria-label="abandoned train station を候補カテゴリ「背景」へ移動"]',
   );
   expect(suggestBtn).not.toBeNull();
-  expect(suggestBtn?.textContent).toBe('候補: 背景・場所');
+  expect(suggestBtn?.textContent).toBe('候補: 背景');
   await act(async () => suggestBtn!.click());
 
   expect(harness.getWorkspace().base.background.map((t) => [t.tag, t.weight])).toEqual([
     ['abandoned train station', 1],
   ]);
   expect(harness.getWorkspace().base.unclassified).toEqual([]);
+  // 移動し終えて空になったら再び未分類セクションが隠れる
+  expect(container.querySelector('section.category[data-category="unclassified"]')).toBeNull();
 });
 
 it('does not attach a move suggestion when an unclassified tag has no vector evidence', async () => {
-  const unclassifiedInput = container.querySelector<HTMLInputElement>('input[aria-label="未分類にタグを追加"]')!;
-  await type(unclassifiedInput, 'completely unknown xyzzy');
-  await act(async () => unclassifiedInput.parentElement!.querySelector<HTMLButtonElement>('button')!.click());
+  await act(async () => {
+    harness.addUnclassified('completely unknown xyzzy');
+  });
 
   expect(container.querySelector('button[aria-label^="completely unknown xyzzy を候補カテゴリ"]')).toBeNull();
   expect(harness.getWorkspace().base.unclassified.map((t) => t.tag)).toEqual(['completely unknown xyzzy']);

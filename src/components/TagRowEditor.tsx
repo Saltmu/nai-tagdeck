@@ -3,6 +3,7 @@ import type { CategoryKey, PromptCategoryKey, TargetId, WorkTag, WorkspaceCatego
 import { isImeComposing } from '../lib/browser';
 import { CATEGORY_KEYS, categoryLabel } from '../lib/categories';
 import { splitInteraction } from '../lib/interaction';
+import { normalize } from '../lib/tagText';
 import type { RegisterTagDraft } from '../hooks/useTagRegistration';
 import type { MoveTargetGroup } from './TagRow';
 import { CheckIcon, CloseIcon } from './icons';
@@ -23,6 +24,8 @@ interface Props {
   pendingMove: string;
   error: string | null;
   currentCategory?: WorkspaceCategoryKey;
+  /** 集約表示時の現在カテゴリ見出し（省略時は currentCategory の表示名）。 */
+  currentCategoryLabel?: string;
   isKnown?: boolean;
   moveTargets?: readonly MoveTargetGroup[];
   onDraftChange: (value: string) => void;
@@ -41,7 +44,8 @@ export function TagRowEditor({
   pendingMove,
   error,
   currentCategory,
-  isKnown = true,
+  currentCategoryLabel,
+  isKnown,
   moveTargets,
   onDraftChange,
   onPendingMoveChange,
@@ -54,7 +58,8 @@ export function TagRowEditor({
   const errorId = useId();
   const [aliasDraft, setAliasDraft] = useState(aliasText);
   const [fallbackDictCategory, setFallbackDictCategory] = useState<CategoryKey>(() => defaultDictCategory(currentCategory));
-  const [saveToDict, setSaveToDict] = useState(!isKnown);
+  // 辞書反映チェックボックスは未登録タグも含めて既定 OFF にする。
+  const [saveToDict, setSaveToDict] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const visibleMoveTargets = moveTargets
@@ -70,16 +75,24 @@ export function TagRowEditor({
     : undefined;
 
   const targetCategoryForDict: CategoryKey = hasMoveTargets
-    ? (selectedMove && selectedMove.category !== 'unclassified'
-        ? selectedMove.category
+    ? (selectedMove
+        ? selectedMove.category === 'unclassified'
+          ? 'subject'
+          : selectedMove.category
         : defaultDictCategory(currentCategory))
     : fallbackDictCategory;
+
+  const hasExplicitDictCategory = hasMoveTargets
+    ? Boolean(selectedMove && selectedMove.category !== 'unclassified')
+    : currentCategory !== 'negative' && fallbackDictCategory !== defaultDictCategory(currentCategory);
 
   const isStayingUnclassifiedForDict =
     saveToDict &&
     Boolean(onSaveDictionary) &&
     hasMoveTargets &&
     ((!selectedMove && currentCategory === 'unclassified') || selectedMove?.category === 'unclassified');
+  const willPreserveExistingDictCategory =
+    Boolean(isKnown) && !hasExplicitDictCategory && normalize(draft) === normalize(tag.tag);
 
   const commit = async () => {
     if (saving) return;
@@ -89,11 +102,17 @@ export function TagRowEditor({
 
     if (saveToDict && onSaveDictionary) {
       setSaving(true);
+      const preserveCategoryWithin =
+        hasExplicitDictCategory && selectedMove?.categories && selectedMove.categories.length > 1
+          ? selectedMove.categories
+          : undefined;
       const dictErr = await onSaveDictionary({
         tag: draft.trim(),
         alias: aliasDraft.trim(),
         category: targetCategoryForDict,
         default_weight: tag.weight,
+        ...(hasExplicitDictCategory ? {} : { preserveExistingCategory: true }),
+        ...(preserveCategoryWithin ? { preserveCategoryWithin } : {}),
       });
       setSaving(false);
       if (dictErr) {
@@ -185,7 +204,11 @@ export function TagRowEditor({
                   onChange={(e) => onPendingMoveChange(e.target.value)}
                 >
                   <option value="">
-                    {currentCategory ? `${categoryLabel(currentCategory)}（現在）` : '現在のまま'}
+                    {currentCategoryLabel
+                      ? `${currentCategoryLabel}（現在）`
+                      : currentCategory
+                        ? `${categoryLabel(currentCategory)}（現在）`
+                        : '現在のまま'}
                   </option>
                   {visibleMoveTargets.length === 1
                     ? visibleMoveTargets[0]!.options.map((opt) => {
@@ -235,7 +258,11 @@ export function TagRowEditor({
             </label>
           )}
           {isStayingUnclassifiedForDict && (
-            <p className="hint tag-edit-move-note">未分類のまま辞書登録する場合は「被写体」に登録されます。</p>
+            <p className="hint tag-edit-move-note">
+              {willPreserveExistingDictCategory
+                ? '既存の辞書登録があるため、登録済みのカテゴリを保ったまま読み・重みを更新します。'
+                : '未分類のまま新規に辞書登録する場合は「被写体」に登録されます。'}
+            </p>
           )}
         </div>
       )}

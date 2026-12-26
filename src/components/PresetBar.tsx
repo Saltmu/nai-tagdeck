@@ -184,13 +184,23 @@ export function PresetBar({
   };
 
   return (
-    <section className="card preset-bar" aria-label="プリセット">
+    <section className="preset-bar" aria-label="プリセット">
       <div className="preset-row">
         <label className="preset-select" htmlFor={`${id}-search`}>
           プリセット
         </label>
         <PresetSearch inputId={`${id}-search`} presets={presets} active={active} onPick={load} />
-        {dirty && active && <span className="chip chip-weight">変更あり</span>}
+        {dirty && active && <span className="lozenge lozenge-weight preset-dirty-badge">変更あり</span>}
+        {dirty && active && (
+          <button
+            type="button"
+            className="btn btn-small btn-tonal preset-overwrite-btn"
+            onClick={overwrite}
+            title={`「${active.name}」に変更を上書き保存`}
+          >
+            上書き
+          </button>
+        )}
         <EditorActions
           label="プリセット操作"
           icon={<MoreIcon />}
