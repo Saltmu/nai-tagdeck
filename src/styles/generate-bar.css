@@ -37,9 +37,13 @@
 /* 「生成する」Primary CTA と、ボタン内右側に収める消費見積 Anlas ピルのラッパー */
 .gen-submit-wrap {
   position: relative;
-  flex: 1;
+  flex: 1 1 auto;
   display: flex;
-  min-width: 0;
+  min-width: min(8.5rem, 100%);
+}
+
+.gen-submit-wrap.has-cost-badge {
+  min-width: min(11.5rem, 100%);
 }
 
 .gen-submit-wrap.has-cost-badge > .btn-primary {
@@ -217,8 +221,8 @@
 @media (max-width: 389px) {
   .gen-submit-wrap.has-cost-badge > .btn-primary {
     justify-content: flex-start;
-    padding-left: 0.7rem;
-    padding-right: 4.15rem;
+    padding-left: 0.75rem;
+    padding-right: 4.5rem;
   }
 }
 
