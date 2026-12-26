@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CategorySection } from '../src/components/CategorySection';
 import { DialogProvider } from '../src/components/Dialogs';
+import { useTagUndo } from '../src/hooks/useTagUndo';
 import {
   BASE_CATEGORY_GROUPS,
   CHARACTER_CATEGORY_GROUPS,
@@ -11,7 +12,7 @@ import {
   PROMPT_CATEGORY_KEYS,
 } from '../src/lib/categories';
 import { BASE, emptyGroups, emptyWorkspace, workspaceReducer } from '../src/lib/workspace';
-import type { WorkTag, Workspace } from '../src/types';
+import type { DictEntry, WorkTag, Workspace } from '../src/types';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -269,5 +270,152 @@ describe('カテゴリ集約と集約カード内操作', () => {
     await act(async () => chip('other').click());
     expect(latestRemove.characters[0]!.tags.subject).toEqual([]);
     expect(latestRemove.characters[0]!.tags.appearance).toEqual([]);
+  });
+
+  it('集約カード内の連続ドラッグは内部カテゴリをまたいでも Undo 1 ステップにまとまり、通常移動とは混ざらない', async () => {
+    const initial: Workspace = emptyWorkspace();
+    initial.base.quality = [makeTag('q1', 'a'), makeTag('q2', 'b')];
+    initial.base.style = [makeTag('s1', 'c'), makeTag('s2', 'd')];
+
+    let api: ReturnType<typeof useTagUndo> | null = null;
+    let latest: Workspace = initial;
+    function Harness() {
+      const [ws, rawDispatch] = useReducer(workspaceReducer, initial);
+      const undo = useTagUndo(ws, rawDispatch);
+      api = undo;
+      latest = ws;
+      return null;
+    }
+
+    await act(async () => root.render(<Harness />));
+
+    // q1 を quality 内で moveTo → style へ drag moveTag → style 内で moveTo
+    await act(async () => {
+      api!.dispatch({ type: 'moveTo', target: BASE, category: 'quality', id: 'q1', index: 1 });
+      api!.dispatch({
+        type: 'moveTag',
+        fromTarget: BASE,
+        fromCategory: 'quality',
+        id: 'q1',
+        toTarget: BASE,
+        toCategory: 'style',
+        index: 1,
+        preserveDuplicate: true,
+        drag: true,
+      });
+      api!.dispatch({ type: 'moveTo', target: BASE, category: 'style', id: 'q1', index: 2 });
+    });
+
+    expect(latest.base.quality.map((t) => t.id)).toEqual(['q2']);
+    expect(latest.base.style.map((t) => t.id)).toEqual(['s1', 's2', 'q1']);
+
+    // 1 回の Undo でドラッグ開始前に戻る
+    await act(async () => api!.undo());
+    expect(latest.base.quality.map((t) => t.id)).toEqual(['q1', 'q2']);
+    expect(latest.base.style.map((t) => t.id)).toEqual(['s1', 's2']);
+    expect(api!.canUndo).toBe(false);
+
+    // drag なしの通常の moveTag はドラッグとマージされない
+    await act(async () => {
+      api!.dispatch({ type: 'moveTo', target: BASE, category: 'quality', id: 'q1', index: 1 });
+      api!.dispatch({
+        type: 'moveTag',
+        fromTarget: BASE,
+        fromCategory: 'quality',
+        id: 'q1',
+        toTarget: BASE,
+        toCategory: 'background',
+      });
+    });
+    await act(async () => api!.undo());
+    expect(latest.base.quality.map((t) => t.id)).toEqual(['q2', 'q1']);
+    expect(latest.base.background).toEqual([]);
+    expect(api!.canUndo).toBe(true);
+  });
+
+  it('他内部カテゴリへ移動済みの既存タグを再追加しても重複せず既存行を重み維持で ON に戻し、同名重複行の無改名編集・quickPicks も整合する', async () => {
+    const initial: Workspace = emptyWorkspace();
+    initial.base.style = [
+      makeTag('s1', 'masterpiece', { enabled: false, weight: 1.3 }),
+      makeTag('s2', 'masterpiece', { enabled: true, weight: 0.8 }),
+    ];
+    const dictEntries: DictEntry[] = [
+      { id: 'd1', tag: 'masterpiece', category: 'quality', alias: '傑作', default_weight: 1, sort_order: 0, updated_at: '' },
+    ];
+    const onSaveDictionary = vi.fn(async () => null);
+
+    let latest: Workspace = initial;
+    function Harness() {
+      const [ws, dispatch] = useReducer(workspaceReducer, initial);
+      latest = ws;
+      const group = BASE_CATEGORY_GROUPS[0]!; // 品質・画風 (quality + style)
+      return (
+        <DialogProvider>
+          <CategorySection
+            target={BASE}
+            category={group.id}
+            title={group.label}
+            tags={ws.base[group.id]}
+            groupCategories={group.categories}
+            tagsByCategory={ws.base}
+            defaultInsertCategory={group.defaultCategory}
+            quickPicks={['masterpiece']}
+            quickPicksMode="many"
+            dispatch={dispatch}
+            entries={dictEntries}
+            syntax="numeric"
+            isKnown={(t) => t === 'masterpiece'}
+            onCopy={vi.fn()}
+            notify={vi.fn()}
+            onSaveDictionary={onSaveDictionary}
+          />
+        </DialogProvider>
+      );
+    }
+
+    await act(async () => root.render(<Harness />));
+
+    const chip = () => container.querySelector<HTMLButtonElement>('.quick-pick-chip')!;
+
+    // 先頭が OFF でも後続に ON があるためチップは ON 表示
+    expect(chip().getAttribute('aria-pressed')).toBe('true');
+
+    // クリックすると重複行を削除せず両方 OFF にし、重みを保持する
+    await act(async () => chip().click());
+    expect(chip().getAttribute('aria-pressed')).toBe('false');
+    expect(latest.base.style.map((t) => ({ id: t.id, enabled: t.enabled, weight: t.weight }))).toEqual([
+      { id: 's1', enabled: false, weight: 1.3 },
+      { id: 's2', enabled: false, weight: 0.8 },
+    ]);
+
+    // 入力欄から masterpiece を追加しても quality に複製せず style 側の既存行を ON に戻す
+    const input = container.querySelector<HTMLInputElement>('.tag-input input')!;
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+      setter.call(input, 'masterpiece');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const addBtn = [...container.querySelectorAll<HTMLButtonElement>('.tag-input button')].find((b) => b.textContent === '追加')!;
+    await act(async () => addBtn.click());
+    expect(latest.base.quality).toEqual([]);
+    expect(latest.base.style.map((t) => ({ id: t.id, enabled: t.enabled, weight: t.weight }))).toEqual([
+      { id: 's1', enabled: true, weight: 1.3 },
+      { id: 's2', enabled: true, weight: 0.8 },
+    ]);
+
+    // 同名重複がある行を名前を変えずに編集・移動保存しても重複エラーにならない
+    const editBtn = container.querySelectorAll<HTMLButtonElement>('button[aria-label="masterpiece を編集"]')[0]!;
+    await act(async () => editBtn.click());
+    const moveSelect = container.querySelector<HTMLSelectElement>('select.tag-edit-move')!;
+    const bgOption = [...moveSelect.options].find((o) => o.textContent === '背景')!;
+    await act(async () => {
+      moveSelect.value = bgOption.value;
+      moveSelect.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    const saveBtn = container.querySelector<HTMLButtonElement>('button[aria-label="保存"]')!;
+    await act(async () => saveBtn.click());
+    expect(container.querySelector('.tag-edit-error')).toBeNull();
+    expect(latest.base.style.map((t) => t.id)).toEqual(['s2']);
+    expect(latest.base.background.map((t) => ({ id: t.id, weight: t.weight }))).toEqual([{ id: 's1', weight: 1.3 }]);
   });
 });

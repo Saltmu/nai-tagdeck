@@ -66,6 +66,14 @@ function sameTag(a: WorkspaceAction, b: WorkspaceAction): boolean {
   return a.id === b.id && a.target === b.target && a.category === b.category;
 }
 
+function dragTagInfo(action: WorkspaceAction): { target: string; id: string } | null {
+  if (action.type === 'moveTo') return { target: action.target, id: action.id };
+  if (action.type === 'moveTag' && action.drag && action.fromTarget === action.toTarget) {
+    return { target: action.fromTarget, id: action.id };
+  }
+  return null;
+}
+
 function freezeExtras(
   after: UndoExtras,
   current: { characterNegativePrompt: string; generation: GenerationSettings },
@@ -170,26 +178,31 @@ export function useTagUndo(
           ? action.mergeKey === previous.mergeKey &&
             (action.mergeKey.startsWith('drag-') || (sameControl && now - lastAtRef.current < EDIT_MERGE_MS))
           : previous.mergeKey === undefined && editing && now - lastAtRef.current < EDIT_MERGE_MS);
+      const prevDrag = previous ? dragTagInfo(previous) : null;
+      const currDrag = dragTagInfo(action);
+      const sameDragMerge =
+        prevDrag !== null &&
+        currDrag !== null &&
+        prevDrag.target === currDrag.target &&
+        prevDrag.id === currDrag.id &&
+        now - lastAtRef.current < DRAG_MERGE_MS;
       const merge =
         !extrasChange &&
         previous !== null &&
-        previous.type === action.type &&
-        (sameCenterMerge ||
-          ((action.type === 'renameCharacter' || action.type === 'setCharacterNegative') &&
-            previous.type === action.type &&
-            'id' in previous &&
-            previous.id === action.id &&
-            editing &&
-            now - lastAtRef.current < EDIT_MERGE_MS) ||
-          (action.type === 'setWeight' &&
-            previous.type === 'setWeight' &&
-            sameTag(previous, action) &&
-            editing &&
-            now - lastAtRef.current < EDIT_MERGE_MS) ||
-          (action.type === 'moveTo' &&
-            previous.type === 'moveTo' &&
-            sameTag(previous, action) &&
-            now - lastAtRef.current < DRAG_MERGE_MS));
+        (sameDragMerge ||
+          (previous.type === action.type &&
+            (sameCenterMerge ||
+              ((action.type === 'renameCharacter' || action.type === 'setCharacterNegative') &&
+                previous.type === action.type &&
+                'id' in previous &&
+                previous.id === action.id &&
+                editing &&
+                now - lastAtRef.current < EDIT_MERGE_MS) ||
+              (action.type === 'setWeight' &&
+                previous.type === 'setWeight' &&
+                sameTag(previous, action) &&
+                editing &&
+                now - lastAtRef.current < EDIT_MERGE_MS))));
       lastActionRef.current = action;
       lastControlRef.current = activeControl;
       lastAtRef.current = now;

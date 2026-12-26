@@ -150,9 +150,14 @@ export const CategorySection = memo(function CategorySection({
 
   const resolveInsertCategory = useCallback(
     (tag: string, preferred?: CategoryKey): WorkspaceCategoryKey => {
+      const key = normalize(tag);
+      const existing =
+        itemsRef.current.find((item) => normalize(item.tag.tag) === key && !item.tag.enabled) ??
+        itemsRef.current.find((item) => normalize(item.tag.tag) === key);
+      if (existing) return existing.category;
       if (preferred && memberCategories.includes(preferred)) return preferred;
       if (dictCategoryInGroup) {
-        const matched = dictCategoryInGroup.get(normalize(tag));
+        const matched = dictCategoryInGroup.get(key);
         if (matched) return matched;
       }
       return insertCategory;
@@ -240,19 +245,25 @@ export const CategorySection = memo(function CategorySection({
   );
   const handleEdit = useCallback(
     (id: string, nextTag: string) => {
-      if (!nextTag.trim()) return 'タグを入力してください';
-      const tagCat = categoryOfTagId(id);
+      const trimmed = nextTag.trim();
+      if (!trimmed) return 'タグを入力してください';
+      const currentItem = itemsRef.current.find((item) => item.tag.id === id);
+      const tagCat = currentItem?.category ?? category;
+      const unchangedNormalized = currentItem ? normalize(currentItem.tag.tag) === normalize(trimmed) : false;
       if (
+        !unchangedNormalized &&
         itemsRef.current.some(
-          (other) => other.category === tagCat && other.tag.id !== id && normalize(other.tag.tag) === normalize(nextTag),
+          (other) => other.category === tagCat && other.tag.id !== id && normalize(other.tag.tag) === normalize(trimmed),
         )
       ) {
         return '同じタグがこのカテゴリにあります';
       }
-      dispatch({ type: 'setTag', target, category: tagCat, id, tag: nextTag });
+      if (!currentItem || currentItem.tag.tag !== trimmed) {
+        dispatch({ type: 'setTag', target, category: tagCat, id, tag: trimmed });
+      }
       return null;
     },
-    [dispatch, target, categoryOfTagId],
+    [dispatch, target, category],
   );
   const handleRemove = useCallback(
     (id: string) => dispatch({ type: 'remove', target, category: categoryOfTagId(id), id }),
@@ -339,6 +350,7 @@ export const CategorySection = memo(function CategorySection({
             toCategory: dst.category,
             index: insertIndex,
             preserveDuplicate: true,
+            drag: true,
           });
         }
       }
@@ -505,8 +517,10 @@ export const CategorySection = memo(function CategorySection({
           {quickPicks && (
             <div className="quick-picks" role="group" aria-label={`${fullLabel}のよく使うタグ`}>
               {quickPicks.map((pick) => {
-                const existingItem = allItems.find((item) => normalize(item.tag.tag) === normalize(pick));
-                const on = !!existingItem && (quickPicksMode === 'one' || existingItem.tag.enabled);
+                const matches = allItems.filter((item) => normalize(item.tag.tag) === normalize(pick));
+                const enabledMatches = matches.filter((item) => item.tag.enabled);
+                const on = quickPicksMode === 'one' ? matches.length > 0 : enabledMatches.length > 0;
+                const promptCategories = memberCategories.filter((c): c is PromptCategoryKey => c !== 'negative');
                 return (
                   <button
                     key={pick}
@@ -527,11 +541,21 @@ export const CategorySection = memo(function CategorySection({
                         } else {
                           dispatch({ type: 'pickOne', target, category: insertCategory, group: quickPicks, tag: on ? null : pick });
                         }
-                      } else if (existingItem && on) {
+                      } else if (matches.length > 1 && promptCategories.length > 0) {
+                        dispatch({
+                          type: 'setTagEnabledInCategories',
+                          target,
+                          categories: promptCategories,
+                          tag: pick,
+                          enabled: !on,
+                        });
+                      } else if (matches.length === 1 && on) {
+                        const existingItem = matches[0]!;
                         dispatch({ type: 'remove', target, category: existingItem.category, id: existingItem.tag.id });
                       } else {
                         // 無いなら追加、OFF なら ON に戻す（add は同じタグを重複させず ON にする）
-                        dispatch({ type: 'add', target, category: existingItem?.category ?? insertCategory, tag: pick });
+                        const targetCat = matches[0]?.category ?? resolveInsertCategory(pick);
+                        dispatch({ type: 'add', target, category: targetCat, tag: pick });
                       }
                     }}
                   >
