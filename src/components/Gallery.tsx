@@ -1,7 +1,9 @@
 import { lazy, Suspense, type CSSProperties, useEffect, useId, useRef, useState } from 'react';
+import { useGalleryCompare } from '../hooks/useGalleryCompare';
 import type { GeneratedImage } from '../hooks/useImages';
+import { usePinnedImageZip } from '../hooks/usePinnedImageZip';
 import type { NsfwModelId } from '../types';
-import { downloadBlob, downloadUrl, timeStamp } from '../lib/browser';
+import { downloadUrl } from '../lib/browser';
 import { imageFileName } from '../lib/imageFileName';
 import { MAX_IMAGE_HISTORY_COUNT, summarizeImageHistory } from '../lib/imageHistory';
 import { ChunkErrorBoundary } from './ChunkErrorBoundary';
@@ -69,38 +71,25 @@ export function Gallery({
   const [openId, setOpenId] = useState<string | null>(null);
   const [menuOpenId, setMenuOpenId] = useState<string | null>(null);
   const [filter, setFilter] = useState<GalleryFilter>('all');
-  const [compareMode, setCompareMode] = useState(false);
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const [comparePair, setComparePair] = useState<[string, string] | null>(null);
-  const [zipError, setZipError] = useState('');
-  const [zipping, setZipping] = useState(false);
-  const zippingRef = useRef(false);
-  const imagesRef = useRef(images);
-  imagesRef.current = images;
+  const {
+    compareMode,
+    selectedIds,
+    compareImageA,
+    compareImageB,
+    toggleCompareMode,
+    toggleSelectForCompare,
+    openCompare,
+    clearSelection,
+    swapComparePair,
+    closeCompare,
+  } = useGalleryCompare(images);
+  const { zipping, zipError, downloadPinnedZip } = usePinnedImageZip(images, onDownloaded);
   const openMenuWrapRef = useRef<HTMLDivElement | null>(null);
   const moreButtonRefs = useRef<Record<string, HTMLButtonElement | null>>({});
-  const zipAlive = useRef(true);
-  useEffect(() => {
-    zipAlive.current = true;
-    return () => {
-      zipAlive.current = false;
-    };
-  }, []);
 
   useEffect(() => {
     const idSet = new Set(images.map((img) => img.id));
-    setSelectedIds((prev) => {
-      const next = prev.filter((sid) => idSet.has(sid));
-      return next.length === prev.length ? prev : next;
-    });
-    setComparePair((prev) => {
-      if (!prev) return null;
-      return idSet.has(prev[0]) && idSet.has(prev[1]) ? prev : null;
-    });
     setMenuOpenId((prev) => (prev && idSet.has(prev) ? prev : null));
-    if (images.length < 2) {
-      setCompareMode(false);
-    }
   }, [images]);
 
   useEffect(() => {
@@ -147,73 +136,14 @@ export function Gallery({
   const openImage = openId ? images.find((img) => img.id === openId) ?? null : null;
   const visibleOpenIndex = openImage ? visibleImages.findIndex((img) => img.id === openImage.id) : -1;
 
-  const compareImageA = comparePair ? images.find((img) => img.id === comparePair[0]) ?? null : null;
-  const compareImageB = comparePair ? images.find((img) => img.id === comparePair[1]) ?? null : null;
-
   const downloadImage = (image: GeneratedImage) => {
     downloadUrl(imageFileName(image), image.url);
     if (!image.downloaded) onDownloaded(image.id);
   };
-  const downloadPinnedZip = async () => {
-    const targets = images.filter((img) => img.pinned);
-    if (targets.length === 0 || zippingRef.current) return;
-    zippingRef.current = true;
-    setZipping(true);
-    setZipError('');
-    const stillPresent = () => zipAlive.current && targets.every((target) => imagesRef.current.some((img) => img.id === target.id));
-    try {
-      const files = [];
-      for (const image of [...targets].reverse()) {
-        if (!stillPresent()) return;
-        files.push({
-          name: imageFileName(image),
-          data: new Uint8Array(await image.blob.arrayBuffer()),
-        });
-      }
-      if (!stillPresent()) return;
-      // ZIP 作成時のみ読む（初期チャンクには含めない）
-      const { imageZipBlob } = await import('../lib/imageZip');
-      if (!stillPresent()) return;
-      downloadBlob(`nai-tagdeck-pinned-${timeStamp()}.zip`, imageZipBlob(files));
-      for (const image of targets) onDownloaded(image.id);
-    } catch {
-      setZipError('ZIP の作成に失敗しました');
-    } finally {
-      zippingRef.current = false;
-      setZipping(false);
-    }
-  };
   const openImport = (blob: Blob, name: string, fallbackImage?: GeneratedImage) => {
     setOpenId(null);
-    setComparePair(null);
-    setSelectedIds([]);
-    setCompareMode(false);
+    closeCompare();
     onReadPng?.({ blob, name, fallbackImage });
-  };
-
-  const toggleCompareMode = () => {
-    setCompareMode((prev) => {
-      if (prev) setSelectedIds([]);
-      return !prev;
-    });
-  };
-
-  const toggleSelectForCompare = (imageId: string) => {
-    setSelectedIds((prev) => {
-      if (prev.includes(imageId)) return prev.filter((sid) => sid !== imageId);
-      if (prev.length >= 2) return prev;
-      const next = [...prev, imageId];
-      if (next.length === 2) {
-        setComparePair([next[0]!, next[1]!]);
-      }
-      return next;
-    });
-  };
-
-  const closeCompare = () => {
-    setComparePair(null);
-    setSelectedIds([]);
-    setCompareMode(false);
   };
 
   return (
@@ -315,11 +245,7 @@ export function Gallery({
               type="button"
               className="btn btn-small"
               disabled={selectedIds.length !== 2}
-              onClick={() => {
-                if (selectedIds.length === 2) {
-                  setComparePair([selectedIds[0]!, selectedIds[1]!]);
-                }
-              }}
+              onClick={openCompare}
             >
               比較を開く
             </button>
@@ -327,17 +253,14 @@ export function Gallery({
               type="button"
               className="btn btn-small"
               disabled={selectedIds.length === 0}
-              onClick={() => setSelectedIds([])}
+              onClick={clearSelection}
             >
               選択を解除
             </button>
             <button
               type="button"
               className="btn btn-small"
-              onClick={() => {
-                setCompareMode(false);
-                setSelectedIds([]);
-              }}
+              onClick={closeCompare}
             >
               終了
             </button>
@@ -567,7 +490,7 @@ export function Gallery({
             <ImageCompareDialog
               imageA={compareImageA}
               imageB={compareImageB}
-              onSwap={() => setComparePair((prev) => (prev ? [prev[1], prev[0]] : null))}
+              onSwap={swapComparePair}
               onClose={closeCompare}
               onTogglePin={onTogglePin}
               onDownload={downloadImage}

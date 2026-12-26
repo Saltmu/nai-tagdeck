@@ -56,6 +56,8 @@ async function renderGallery(
     onRemove?: (id: string) => void;
     onTogglePin?: (id: string) => void;
     onUseSeed?: (seed: number) => void;
+    onPickPng?: () => void;
+    onReadPng?: (source: { blob: Blob; name: string; fallbackImage?: GeneratedImage }) => void;
   },
 ) {
   await act(async () => {
@@ -70,7 +72,8 @@ async function renderGallery(
           onUseSeed={options?.onUseSeed ?? vi.fn()}
           onDownloaded={vi.fn()}
           onTogglePin={options?.onTogglePin ?? vi.fn()}
-          onReadPng={vi.fn()}
+          onPickPng={options?.onPickPng}
+          onReadPng={options?.onReadPng ?? vi.fn()}
         />
       </DialogProvider>,
     );
@@ -214,5 +217,124 @@ describe('Gallery filtering and 2-image comparison', () => {
     await act(async () => items[0]!.click());
     expect(onUseSeed).toHaveBeenCalledWith(424242);
     expect(container.querySelector('.thumb-menu')).toBeNull();
+  });
+
+  it('toggles A selection off, resets selection when exiting compare mode, and drops invalid pair on deletion while keeping compare mode if 2+ images remain', async () => {
+    const img1 = makeImage(1);
+    const img2 = makeImage(2);
+    const img3 = makeImage(3);
+    await renderGallery([img1, img2, img3]);
+
+    const compareToggle = () => container.querySelector('.gallery-compare-toggle') as HTMLButtonElement;
+    const thumbBtns = () => [...container.querySelectorAll<HTMLButtonElement>('.thumb-btn')];
+
+    await act(async () => compareToggle().click());
+    expect(container.querySelector('.gallery-compare-bar')?.textContent).toContain('0/2 枚選択中');
+
+    // Select A, then toggle A off
+    await act(async () => thumbBtns()[0]!.click());
+    expect(container.querySelector('.thumb-compare-badge')?.textContent).toBe('A');
+    expect(container.querySelector('.gallery-compare-bar')?.textContent).toContain('1/2 枚選択中');
+
+    await act(async () => thumbBtns()[0]!.click());
+    expect(container.querySelector('.thumb-compare-badge')).toBeNull();
+    expect(container.querySelector('.gallery-compare-bar')?.textContent).toContain('0/2 枚選択中');
+
+    // Select A and B -> compare dialog opens
+    await act(async () => thumbBtns()[0]!.click());
+    await act(async () => thumbBtns()[1]!.click());
+    await act(async () => {
+      await vi.dynamicImportSettled();
+    });
+    expect(container.querySelector('dialog.compare-dialog')).not.toBeNull();
+
+    // Remove B while 2 images (img1, img3) still remain -> dialog closes, compare mode stays on, img1 remains A
+    await renderGallery([img1, img3]);
+    expect(container.querySelector('dialog.compare-dialog')).toBeNull();
+    expect(compareToggle().getAttribute('aria-pressed')).toBe('true');
+    expect(container.querySelector('.gallery-compare-bar')?.textContent).toContain('1/2 枚選択中');
+    expect(container.querySelector('.thumb-compare-badge')?.textContent).toBe('A');
+
+    // Exit compare mode via bar button -> resets mode and selection
+    await act(async () => clickButtonByText('終了').click());
+    expect(compareToggle().getAttribute('aria-pressed')).toBe('false');
+    expect(container.querySelector('.gallery-compare-bar')).toBeNull();
+
+    await act(async () => compareToggle().click());
+    expect(container.querySelector('.gallery-compare-bar')?.textContent).toContain('0/2 枚選択中');
+  });
+
+  it('ends compare mode and clears selection when history drops below 2 images', async () => {
+    const img1 = makeImage(1);
+    const img2 = makeImage(2);
+    const img3 = makeImage(3);
+    await renderGallery([img1, img2]);
+
+    await act(async () => (container.querySelector('.gallery-compare-toggle') as HTMLButtonElement).click());
+    await act(async () => (container.querySelector('.thumb-btn') as HTMLButtonElement).click());
+    expect(container.querySelector('.gallery-compare-bar')?.textContent).toContain('1/2 枚選択中');
+
+    // Drop to 1 image -> compare mode exits and selection resets
+    await renderGallery([img1]);
+    expect(container.querySelector('.gallery-compare-bar')).toBeNull();
+
+    // Re-add a second image -> stale selection does not return
+    await renderGallery([img1, img3]);
+    const compareToggle = container.querySelector('.gallery-compare-toggle') as HTMLButtonElement;
+    expect(compareToggle.getAttribute('aria-pressed')).toBe('false');
+    await act(async () => compareToggle.click());
+    expect(container.querySelector('.gallery-compare-bar')?.textContent).toContain('0/2 枚選択中');
+  });
+
+  it('closes compare dialog and exits compare mode when starting PNG import from compare dialog', async () => {
+    const img1 = makeImage(1);
+    const img2 = makeImage(2);
+    const onPickPng = vi.fn();
+    const onReadPng = vi.fn();
+    await renderGallery([img1, img2], { onPickPng, onReadPng });
+
+    await act(async () => (container.querySelector('.gallery-compare-toggle') as HTMLButtonElement).click());
+    const thumbBtns = [...container.querySelectorAll<HTMLButtonElement>('.thumb-btn')];
+    await act(async () => thumbBtns[0]!.click());
+    await act(async () => thumbBtns[1]!.click());
+    await act(async () => {
+      await vi.dynamicImportSettled();
+    });
+
+    const dialog = container.querySelector('dialog.compare-dialog');
+    expect(dialog).not.toBeNull();
+    const importBtn = dialog?.querySelector<HTMLButtonElement>(
+      'button[aria-label="画像 A のプロンプトを読み込む"]',
+    );
+    expect(importBtn).not.toBeNull();
+    await act(async () => importBtn!.click());
+
+    expect(onReadPng).toHaveBeenCalledTimes(1);
+    expect(container.querySelector('dialog.compare-dialog')).toBeNull();
+    expect(container.querySelector('.gallery-compare-bar')).toBeNull();
+    expect((container.querySelector('.gallery-compare-toggle') as HTMLButtonElement).getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('closes thumbnail menu on outside pointerdown and restores focus on Escape', async () => {
+    await renderGallery([makeImage(123)]);
+
+    const moreBtn = container.querySelector<HTMLButtonElement>('.thumb-more')!;
+    await act(async () => moreBtn.click());
+    expect(container.querySelector('.thumb-menu')).not.toBeNull();
+
+    // Outside click closes menu
+    await act(async () => {
+      document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    });
+    expect(container.querySelector('.thumb-menu')).toBeNull();
+
+    // Reopen and press Escape -> closes menu and focuses trigger button
+    await act(async () => moreBtn.click());
+    expect(container.querySelector('.thumb-menu')).not.toBeNull();
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    expect(container.querySelector('.thumb-menu')).toBeNull();
+    expect(document.activeElement).toBe(moreBtn);
   });
 });
