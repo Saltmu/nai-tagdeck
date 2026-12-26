@@ -6,9 +6,10 @@
   align-items: center;
   gap: 0.5rem 0.75rem;
   padding: 0.6rem max(0.75rem, env(safe-area-inset-right)) 0.6rem max(0.75rem, env(safe-area-inset-left));
-  background: var(--accent-soft);
+  background: var(--status-info-soft);
   color: var(--text);
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--status-info-border);
+  font-size: var(--text-sm);
 }
 
 .sw-update p,

@@ -15,12 +15,14 @@ html {
 
 body {
   margin: 0;
-  background: var(--bg);
+  background: var(--surface-canvas);
   color: var(--text);
   font-family:
     system-ui, -apple-system, 'Segoe UI', 'Hiragino Sans', 'Noto Sans JP', 'Yu Gothic UI', sans-serif;
   font-size: 15px;
   line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
   touch-action: pan-x pan-y;
 }
 
@@ -37,11 +39,30 @@ input:not([type='checkbox']),
 select {
   font-size: 16px;
   min-height: 40px;
-  padding: 0.4rem 0.6rem;
-  background: var(--surface);
-  border: 1px solid var(--border);
+  padding: 0.4rem 0.65rem;
+  background: var(--surface-sunken);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   min-width: 0;
+  transition:
+    background-color var(--motion-fast),
+    border-color var(--motion-fast),
+    box-shadow var(--motion-fast);
+}
+
+input:not([type='checkbox']):hover:not(:disabled),
+select:hover:not(:disabled) {
+  border-color: var(--border-default);
+}
+
+input:not([type='checkbox']):focus,
+select:focus {
+  background: var(--surface-default);
+  border-color: var(--accent);
+}
+
+input:not([type='checkbox'])::placeholder {
+  color: var(--text-subtle);
 }
 
 input[type='checkbox'] {
@@ -61,6 +82,10 @@ input[type='checkbox'] {
   display: none !important;
 }
 
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
 .visually-hidden {
   position: absolute !important;
   width: 1px;
@@ -72,4 +97,3 @@ input[type='checkbox'] {
   white-space: nowrap;
   border: 0;
 }
-

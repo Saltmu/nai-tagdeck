@@ -3,8 +3,8 @@ import type { ThemePreference } from '../types';
 /** ペイント前の初期化スクリプト（public/theme-init.js）と共有する localStorage ミラー。 */
 export const THEME_CACHE_KEY = 'nai-tagdeck:theme';
 
-export const THEME_COLOR_LIGHT = '#4f46e5';
-export const THEME_COLOR_DARK = '#1b1e26';
+export const THEME_COLOR_LIGHT = '#4353e8';
+export const THEME_COLOR_DARK = '#181c26';
 
 /** 現在の OS テーマがダークかどうか。matchMedia が使えない環境では false（ライト扱い）。 */
 export function isSystemDark(): boolean {

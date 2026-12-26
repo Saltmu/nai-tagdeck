@@ -78,7 +78,7 @@ describe('テーマの DOM / meta 反映', () => {
 
   beforeEach(() => {
     document.head.innerHTML =
-      '<meta name="color-scheme" content="light dark" /><meta name="theme-color" content="#4f46e5" />';
+      '<meta name="color-scheme" content="light dark" /><meta name="theme-color" content="#4353e8" />';
     document.documentElement.removeAttribute('data-theme');
     localStorage.clear();
     mql = makeFakeMql(false);
@@ -99,7 +99,7 @@ describe('テーマの DOM / meta 反映', () => {
     applyTheme('dark');
     expect(document.documentElement.dataset.theme).toBe('dark');
     expect(colorScheme()).toBe('dark');
-    expect(themeColor()).toBe('#1b1e26');
+    expect(themeColor()).toBe('#181c26');
     expect(localStorage.getItem(THEME_CACHE_KEY)).toBe('dark');
     expect(readThemeCache()).toBe('dark');
   });
@@ -108,7 +108,7 @@ describe('テーマの DOM / meta 反映', () => {
     applyTheme('light');
     expect(document.documentElement.dataset.theme).toBe('light');
     expect(colorScheme()).toBe('light');
-    expect(themeColor()).toBe('#4f46e5');
+    expect(themeColor()).toBe('#4353e8');
     expect(localStorage.getItem(THEME_CACHE_KEY)).toBe('light');
   });
 
@@ -119,25 +119,25 @@ describe('テーマの DOM / meta 反映', () => {
     expect(localStorage.getItem(THEME_CACHE_KEY)).toBeNull();
     expect(readThemeCache()).toBeNull();
     expect(colorScheme()).toBe('light dark');
-    expect(themeColor()).toBe('#4f46e5');
+    expect(themeColor()).toBe('#4353e8');
   });
 
   it('system の間は OS テーマの変化で theme-color が追従する', () => {
     applyTheme('system');
-    expect(themeColor()).toBe('#4f46e5');
+    expect(themeColor()).toBe('#4353e8');
     mql.dispatch(true);
-    expect(themeColor()).toBe('#1b1e26');
+    expect(themeColor()).toBe('#181c26');
     mql.dispatch(false);
-    expect(themeColor()).toBe('#4f46e5');
+    expect(themeColor()).toBe('#4353e8');
   });
 
   it('light / dark の間は OS テーマの変化で theme-color が変わらない', () => {
     applyTheme('dark');
     mql.dispatch(false);
-    expect(themeColor()).toBe('#1b1e26');
+    expect(themeColor()).toBe('#181c26');
     applyTheme('light');
     mql.dispatch(true);
-    expect(themeColor()).toBe('#4f46e5');
+    expect(themeColor()).toBe('#4353e8');
   });
 
   it('isSystemDark は matchMedia の結果を返す', () => {
@@ -190,7 +190,7 @@ describe('theme-init.js（ペイント前の初期化スクリプト）', () => 
   const code = readFileSync(resolve('public/theme-init.js'), 'utf-8');
 
   function runInit(stored: string | null, throwOnRead = false) {
-    const metas: Record<string, string> = { 'color-scheme': 'light dark', 'theme-color': '#4f46e5' };
+    const metas: Record<string, string> = { 'color-scheme': 'light dark', 'theme-color': '#4353e8' };
     const attributes = new Map<string, string>();
     const sandbox: Record<string, unknown> = {
       window: {
@@ -221,21 +221,21 @@ describe('theme-init.js（ペイント前の初期化スクリプト）', () => 
     const { metas, attributes } = runInit('dark');
     expect(attributes.get('data-theme')).toBe('dark');
     expect(metas['color-scheme']).toBe('dark');
-    expect(metas['theme-color']).toBe('#1b1e26');
+    expect(metas['theme-color']).toBe('#181c26');
   });
 
   it('保存された light をペイント前に反映する', () => {
     const { metas, attributes } = runInit('light');
     expect(attributes.get('data-theme')).toBe('light');
     expect(metas['color-scheme']).toBe('light');
-    expect(metas['theme-color']).toBe('#4f46e5');
+    expect(metas['theme-color']).toBe('#4353e8');
   });
 
   it('保存がない（system）ときは何も設定しない', () => {
     const { metas, attributes } = runInit(null);
     expect(attributes.size).toBe(0);
     expect(metas['color-scheme']).toBe('light dark');
-    expect(metas['theme-color']).toBe('#4f46e5');
+    expect(metas['theme-color']).toBe('#4353e8');
   });
 
   it('不正な保存値は無視する', () => {
