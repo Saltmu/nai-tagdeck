@@ -253,7 +253,7 @@ export const CategorySection = memo(function CategorySection({
       if (
         !unchangedNormalized &&
         itemsRef.current.some(
-          (other) => other.category === tagCat && other.tag.id !== id && normalize(other.tag.tag) === normalize(trimmed),
+          (other) => other.tag.id !== id && normalize(other.tag.tag) === normalize(trimmed),
         )
       ) {
         return '同じタグがこのカテゴリにあります';

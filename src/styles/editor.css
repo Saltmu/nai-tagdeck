@@ -310,13 +310,13 @@
 
 @media (hover: hover) {
   .tag-row > .icon-btn {
-    opacity: 0.52;
-    transition: opacity var(--motion-fast), background-color var(--motion-fast), color var(--motion-fast);
+    color: var(--text-subtle);
+    transition: background-color var(--motion-fast), color var(--motion-fast);
   }
 
   .tag-row:hover > .icon-btn,
   .tag-row:focus-within > .icon-btn {
-    opacity: 1;
+    color: var(--muted);
   }
 }
 

@@ -418,4 +418,66 @@ describe('カテゴリ集約と集約カード内操作', () => {
     expect(latest.base.style.map((t) => t.id)).toEqual(['s2']);
     expect(latest.base.background.map((t) => ({ id: t.id, weight: t.weight }))).toEqual([{ id: 's1', weight: 1.3 }]);
   });
+
+  it('集約先グループ内の他内部カテゴリに同名タグがある通常移動は重複追加せず、集約カード内の別内部カテゴリ既存名への改名も拒否する', async () => {
+    // 背景の blue eyes を被写体（代表 subject）へ移動したとき、appearance に既存があれば subject へ重複追加しない
+    const ws0: Workspace = emptyWorkspace();
+    ws0.base.background = [makeTag('bg1', 'blue eyes', { weight: 1.4 })];
+    ws0.base.appearance = [makeTag('ap1', 'blue eyes', { weight: 1.1 })];
+    const moved = workspaceReducer(ws0, {
+      type: 'moveTag',
+      fromTarget: BASE,
+      fromCategory: 'background',
+      id: 'bg1',
+      toTarget: BASE,
+      toCategory: 'subject',
+    });
+    expect(moved.base.background).toEqual([]);
+    expect(moved.base.subject).toEqual([]);
+    expect(moved.base.appearance.map((t) => ({ id: t.id, weight: t.weight }))).toEqual([{ id: 'ap1', weight: 1.1 }]);
+
+    // 品質・画風カード内で quality の行を style にある既存タグ名へ改名するとエラーになる
+    const initial: Workspace = emptyWorkspace();
+    initial.base.quality = [makeTag('q1', 'best quality')];
+    initial.base.style = [makeTag('s1', 'watercolor')];
+    let latest: Workspace = initial;
+    function Harness() {
+      const [ws, dispatch] = useReducer(workspaceReducer, initial);
+      latest = ws;
+      const group = BASE_CATEGORY_GROUPS[0]!;
+      return (
+        <DialogProvider>
+          <CategorySection
+            target={BASE}
+            category={group.id}
+            title={group.label}
+            tags={ws.base[group.id]}
+            groupCategories={group.categories}
+            tagsByCategory={ws.base}
+            defaultInsertCategory={group.defaultCategory}
+            dispatch={dispatch}
+            entries={[]}
+            syntax="numeric"
+            isKnown={() => false}
+            onCopy={vi.fn()}
+            notify={vi.fn()}
+          />
+        </DialogProvider>
+      );
+    }
+
+    await act(async () => root.render(<Harness />));
+    const editBtn = container.querySelector<HTMLButtonElement>('button[aria-label="best quality を編集"]')!;
+    await act(async () => editBtn.click());
+    const input = container.querySelector<HTMLInputElement>('input[aria-label="best quality のタグを編集"]')!;
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+      setter.call(input, 'watercolor');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const saveBtn = container.querySelector<HTMLButtonElement>('button[aria-label="保存"]')!;
+    await act(async () => saveBtn.click());
+    expect(container.querySelector('.tag-edit-error')?.textContent).toContain('同じタグがこのカテゴリにあります');
+    expect(latest.base.quality.map((t) => t.tag)).toEqual(['best quality']);
+  });
 });

@@ -1,5 +1,10 @@
 import type { Character, PromptCategoryKey, TagGroups, TargetId, WorkTag, Workspace, WorkspaceCategoryKey } from '../types';
-import { CHARACTER_CATEGORY_KEYS, LEGACY_DRESS_STATE_CATEGORY, PROMPT_CATEGORY_KEYS } from './categories';
+import {
+  CHARACTER_CATEGORY_KEYS,
+  LEGACY_DRESS_STATE_CATEGORY,
+  PROMPT_CATEGORY_KEYS,
+  findEditorCategoryGroup,
+} from './categories';
 import { newId, normalizeId } from './id';
 import { clampWeight, parseTagList } from './prompt';
 import { splitInteraction } from './interaction';
@@ -324,7 +329,17 @@ function moveTagBetweenGroups(
   if (fromTarget !== BASE && toTarget === BASE && splitInteraction(tag.tag).interaction !== null) return state;
 
   const key = normalize(tag.tag);
-  const exists = !preserveDuplicate && destList.some((t) => normalize(t.tag) === key);
+  let exists = false;
+  if (!preserveDuplicate) {
+    const destScope = toTarget === BASE ? 'base' : 'character';
+    const destGroup = findEditorCategoryGroup(destScope, toCategory);
+    const checkCategories = destGroup.categories.includes(toCategory) ? destGroup.categories : [toCategory];
+    exists = checkCategories.some((cat) => {
+      if (fromTarget === toTarget && cat === fromCategory) return false;
+      const list = tagsOf(state, toTarget, cat);
+      return list ? list.some((t) => normalize(t.tag) === key) : false;
+    });
+  }
   const nextSource = sourceList.filter((t) => t.id !== tag.id);
   let nextDest: WorkTag[];
   if (exists) {
