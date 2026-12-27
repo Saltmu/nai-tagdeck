@@ -171,6 +171,13 @@ export function usePersistence<T>(
     if (kvBatch) {
       if (!inFlight && Object.is(tracker.value, value)) {
         kvBatch.clearKey(key);
+        if (stateRef.current.loaded && (stateRef.current.status === 'error' || stateRef.current.error !== null)) {
+          setState((prev) => (
+            prev.key === key && prev.loaded && (prev.status === 'error' || prev.error !== null)
+              ? { ...prev, status: 'idle', error: null }
+              : prev
+          ));
+        }
         return;
       }
       kvBatch.stage(key, value, { delayMs, resetSignal, effectEpoch });

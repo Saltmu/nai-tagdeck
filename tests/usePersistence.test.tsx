@@ -453,6 +453,157 @@ describe('persistent state', () => {
     kvBatch.dispose();
   });
 
+  it('clears save error for a reverted key without rewriting it while saving another key', async () => {
+    const onPersisted = vi.fn();
+    const onStaleWrite = vi.fn();
+    const onSavedW = vi.fn();
+    const onSavedA = vi.fn();
+    const kvBatch = createKVBatchWriter({
+      isLocked: () => false,
+      isAutosaveSuspended: () => false,
+      getAutosaveEpoch: () => 0,
+      onPersisted,
+      onStaleWrite,
+    });
+    const bridge: SyncBridge = {
+      locked: false,
+      isLocked: () => false,
+      onStaleWrite,
+      onPersisted,
+      snapshot: {
+        revision: 1,
+        data: {
+          dictionary: [],
+          kv: { workspace: 'w0', settings: undefined, generation: undefined, presets: [], activePreset: 'p1' },
+          meta: { rev: 1, epoch: 0 },
+        },
+      },
+      loadError: null,
+      committed: null,
+      autosaveEpoch: 0,
+      isAutosaveSuspended: () => false,
+      getAutosaveEpoch: () => 0,
+      kvBatch,
+    };
+
+    let changeBoth!: (w: unknown, a: unknown) => void;
+    let wState!: PersistenceState;
+    let aState!: PersistenceState;
+    function PairHarness() {
+      const [w, setW] = useState<unknown>('init');
+      const [a, setA] = useState<unknown>('init');
+      changeBoth = (nw, na) => { setW(nw); setA(na); };
+      wState = usePersistence('workspace', w, (raw) => setW(raw), 20, bridge, onSavedW);
+      aState = usePersistence('activePreset', a, (raw) => setA(raw), 20, bridge, onSavedA);
+      return null;
+    }
+
+    vi.mocked(setKVs).mockRejectedValueOnce(new Error('second put failed'));
+    await act(async () => root.render(<PairHarness />));
+    await act(async () => changeBoth('w1', null));
+    await act(async () => kvBatch.flush());
+    await tick();
+
+    expect(setKVs).toHaveBeenCalledTimes(1);
+    expect(onPersisted).not.toHaveBeenCalled();
+    expect(wState.status).toBe('error');
+    expect(aState.status).toBe('error');
+
+    await act(async () => changeBoth('w2', 'p1'));
+    await act(async () => kvBatch.flush());
+    await tick();
+
+    expect(setKVs).toHaveBeenCalledTimes(1);
+    expect(setKV).toHaveBeenCalledExactlyOnceWith('workspace', 'w2');
+    expect(onPersisted).toHaveBeenCalledTimes(1);
+    expect(onSavedW).toHaveBeenCalledTimes(1);
+    expect(onSavedA).not.toHaveBeenCalled();
+    expect(wState).toEqual(expect.objectContaining({ loaded: true, status: 'idle', error: null }));
+    expect(aState).toEqual(expect.objectContaining({ loaded: true, status: 'idle', error: null }));
+    expect(kvBatch.hasPending('workspace')).toBe(false);
+    expect(kvBatch.hasPending('activePreset')).toBe(false);
+    kvBatch.dispose();
+  });
+
+  it('recovers without writing when all failed keys are reverted and keeps errors on still-unsaved keys', async () => {
+    const onPersisted = vi.fn();
+    const onStaleWrite = vi.fn();
+    const onSavedW = vi.fn();
+    const onSavedA = vi.fn();
+    const kvBatch = createKVBatchWriter({
+      isLocked: () => false,
+      isAutosaveSuspended: () => false,
+      getAutosaveEpoch: () => 0,
+      onPersisted,
+      onStaleWrite,
+    });
+    const bridge: SyncBridge = {
+      locked: false,
+      isLocked: () => false,
+      onStaleWrite,
+      onPersisted,
+      snapshot: {
+        revision: 1,
+        data: {
+          dictionary: [],
+          kv: { workspace: 'w0', settings: undefined, generation: undefined, presets: [], activePreset: 'p1' },
+          meta: { rev: 1, epoch: 0 },
+        },
+      },
+      loadError: null,
+      committed: null,
+      autosaveEpoch: 0,
+      isAutosaveSuspended: () => false,
+      getAutosaveEpoch: () => 0,
+      kvBatch,
+    };
+
+    let changeBoth!: (w: unknown, a: unknown) => void;
+    let changeA!: (a: unknown) => void;
+    let wState!: PersistenceState;
+    let aState!: PersistenceState;
+    function PairHarness() {
+      const [w, setW] = useState<unknown>('init');
+      const [a, setA] = useState<unknown>('init');
+      changeBoth = (nw, na) => { setW(nw); setA(na); };
+      changeA = setA;
+      wState = usePersistence('workspace', w, (raw) => setW(raw), 20, bridge, onSavedW);
+      aState = usePersistence('activePreset', a, (raw) => setA(raw), 20, bridge, onSavedA);
+      return null;
+    }
+
+    vi.mocked(setKVs).mockRejectedValueOnce(new Error('second put failed'));
+    await act(async () => root.render(<PairHarness />));
+    await act(async () => changeBoth('w1', null));
+    await act(async () => kvBatch.flush());
+    await tick();
+
+    // 片方だけ保存済みの値に戻した場合は、そのキーのエラーのみ解除し、未保存キーのエラーは残す
+    await act(async () => changeA('p1'));
+    expect(aState).toEqual(expect.objectContaining({ loaded: true, status: 'idle', error: null }));
+    expect(kvBatch.hasPending('activePreset')).toBe(false);
+    expect(wState.status).toBe('error');
+    expect(wState.error).toContain('second put failed');
+    expect(kvBatch.hasPending('workspace')).toBe(true);
+    expect(onPersisted).not.toHaveBeenCalled();
+
+    // 残りのキーも保存済みの値に戻すと、追加書き込み・保存通知なしで復旧する
+    await act(async () => changeBoth('w0', 'p1'));
+    await act(async () => kvBatch.flush());
+    await tick();
+
+    expect(setKVs).toHaveBeenCalledTimes(1);
+    expect(setKV).not.toHaveBeenCalled();
+    expect(onPersisted).not.toHaveBeenCalled();
+    expect(onSavedW).not.toHaveBeenCalled();
+    expect(onSavedA).not.toHaveBeenCalled();
+    expect(wState).toEqual(expect.objectContaining({ loaded: true, status: 'idle', error: null }));
+    expect(aState).toEqual(expect.objectContaining({ loaded: true, status: 'idle', error: null }));
+    expect(kvBatch.hasPending('workspace')).toBe(false);
+    expect(kvBatch.hasPending('activePreset')).toBe(false);
+    kvBatch.dispose();
+  });
+
   it('preserves edits made during an in-flight batch and discards stale queue items on epoch reset', async () => {
     let finishFirst!: () => void;
     let epoch = 0;
