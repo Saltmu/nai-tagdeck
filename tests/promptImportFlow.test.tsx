@@ -48,6 +48,15 @@ async function waitForMount(selector: string) {
     if (!container.querySelector(selector)) throw new Error(`waiting for ${selector}`);
   }, { timeout: 5000 });
 }
+
+/** 遅延読み込みや非同期状態反映の完了後にボタンが出現するまで待つ。 */
+async function waitForButton(text: string, getScope: () => ParentNode = () => container): Promise<HTMLButtonElement> {
+  let found: HTMLButtonElement | undefined;
+  await vi.waitFor(() => {
+    found = button(text, getScope());
+  }, { timeout: 5000 });
+  return found!;
+}
 /** 取り込みダイアログの PNG 読み取りが終わる（成功の要約かエラーの表示）まで待つ。 */
 async function waitForImportResult() {
   await vi.waitFor(() => {
@@ -202,8 +211,9 @@ it('reads the viewer PNG and leaves generation settings alone when the option is
   await click(button('生成する'));
   await click(container.querySelector<HTMLButtonElement>('.thumb-btn')!);
   await waitForMount('.viewer');
-  await click(button('その他の操作', container.querySelector('.viewer')!));
-  await click(button('プロンプトを読み込む', container.querySelector('.viewer')!));
+  const getViewer = () => container.querySelector('.viewer')!;
+  await click(await waitForButton('その他の操作', getViewer));
+  await click(await waitForButton('プロンプトを読み込む', getViewer));
   await waitForMount('.prompt-import-dialog');
   await waitForImportResult();
   expect(container.querySelector('dialog')?.textContent).toContain('ベース　3件（未分類 1件）');
@@ -310,8 +320,9 @@ it('falls back to stored history when a viewer image has no PNG metadata', async
   await click(container.querySelector<HTMLButtonElement>('.tab-generate')!);
   await click(container.querySelector<HTMLButtonElement>('.thumb-btn')!);
   await waitForMount('.viewer');
-  await click(button('その他の操作', container.querySelector('.viewer')!));
-  await click(button('プロンプトを読み込む', container.querySelector('.viewer')!));
+  const getViewer = () => container.querySelector('.viewer')!;
+  await click(await waitForButton('その他の操作', getViewer));
+  await click(await waitForButton('プロンプトを読み込む', getViewer));
   await waitForMount('.prompt-import-dialog');
   await waitForImportResult();
   const dialog = container.querySelector('dialog')!;

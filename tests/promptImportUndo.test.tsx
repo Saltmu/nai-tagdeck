@@ -68,6 +68,15 @@ async function waitForMount(selector: string) {
   }, { timeout: 5000 });
 }
 
+/** 遅延読み込みや非同期状態反映の完了後にボタンが出現するまで待つ。 */
+async function waitForButton(text: string, getScope: () => ParentNode = () => container): Promise<HTMLButtonElement> {
+  let found: HTMLButtonElement | undefined;
+  await vi.waitFor(() => {
+    found = button(text, getScope());
+  }, { timeout: 5000 });
+  return found!;
+}
+
 const preview = () => container.querySelector('output.preview-text')?.textContent;
 const field = (suffix: string) => container.querySelector<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>(`[id$="-${suffix}"]`);
 const checkedSizeLabel = () =>
@@ -352,6 +361,7 @@ it('restores a metadata-less history image via fallback and undoes the import', 
   await act(async () => root.unmount());
   root = createRoot(container);
   await act(async () => root.render(<DialogProvider><DialogSpy /><App onResetAll={() => {}} /></DialogProvider>));
+  await waitForMount('.editor[aria-busy="false"]');
   await click(container.querySelector<HTMLButtonElement>('.tab-generate')!);
   await click(button('生成する'));
   expect(container.querySelector('.thumb-btn')).not.toBeNull();
@@ -363,8 +373,9 @@ it('restores a metadata-less history image via fallback and undoes the import', 
   await click(container.querySelector<HTMLButtonElement>('.tab-generate')!);
   await click(container.querySelector<HTMLButtonElement>('.thumb-btn')!);
   await waitForMount('.viewer');
-  await click(button('その他の操作', container.querySelector('.viewer')!));
-  await click(button('プロンプトを読み込む', container.querySelector('.viewer')!));
+  const getViewer = () => container.querySelector('.viewer')!;
+  await click(await waitForButton('その他の操作', getViewer));
+  await click(await waitForButton('プロンプトを読み込む', getViewer));
   await waitForMount('.prompt-import-dialog');
   await vi.waitFor(() => {
     if (!container.querySelector('.prompt-import-summary, .prompt-import-dialog [role="alert"]')) {
