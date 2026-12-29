@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { unzipSync } from 'fflate';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -7,6 +9,8 @@ import { DialogProvider } from '../src/components/Dialogs';
 import { Gallery } from '../src/components/Gallery';
 import { imageFileName } from '../src/components/ImageViewer';
 import type { GeneratedImage } from '../src/hooks/useImages';
+import { useTutorialOverlay } from '../src/hooks/useTutorialOverlay';
+import { getSampleIllustrationSrc } from '../src/tutorial/SampleIllustration';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -322,4 +326,112 @@ it('shows the disabled reason for the zip and clear buttons', async () => {
   await renderGallery([image(1, { pinned: true })]);
   expect(container.querySelector('.gallery-actions-hint')).toBeNull();
   expect(zipButton().disabled).toBe(false);
+});
+
+it('stores actual bundled WebP bytes in the zip for tutorial initial and generated pinned images', async () => {
+  const dayBytes = new Uint8Array(readFileSync(resolve('src/tutorial/assets/sample-day.webp')));
+  const sunsetBytes = new Uint8Array(readFileSync(resolve('src/tutorial/assets/sample-sunset.webp')));
+  const hatBytes = new Uint8Array(readFileSync(resolve('src/tutorial/assets/sample-sunset-hat.webp')));
+  const strongBytes = new Uint8Array(readFileSync(resolve('src/tutorial/assets/sample-sunset-strong.webp')));
+
+  const urlToBytes = new Map<string, Uint8Array>([
+    [getSampleIllustrationSrc({ sunset: false, hat: false }), dayBytes],
+    [getSampleIllustrationSrc({ sunset: true, sunsetWeight: 1, hat: false }), sunsetBytes],
+    [getSampleIllustrationSrc({ sunset: true, sunsetWeight: 1, hat: true }), hatBytes],
+    [getSampleIllustrationSrc({ sunset: true, sunsetWeight: 1.2, hat: false }), strongBytes],
+  ]);
+
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    const bytes = urlToBytes.get(url);
+    if (!bytes) return new Response('not found', { status: 404 });
+    return new Response(new Uint8Array(bytes), {
+      status: 200,
+      headers: { 'Content-Type': 'image/webp' },
+    });
+  });
+
+  const saved = captureDownloads();
+  let api!: ReturnType<typeof useTutorialOverlay>;
+
+  function TutorialGalleryHarness() {
+    api = useTutorialOverlay(() => {});
+    return (
+      <DialogProvider>
+        <Gallery
+          images={api.sandbox.images}
+          generating={api.sandbox.generating}
+          pendingSize={{ width: 832, height: 1216 }}
+          onRemove={api.sandbox.removeImage}
+          onClear={api.sandbox.clearImages}
+          onUseSeed={api.sandbox.applySeed}
+          onDownloaded={api.sandbox.markDownloaded}
+          onTogglePin={api.sandbox.togglePinned}
+          onReadPng={vi.fn()}
+        />
+      </DialogProvider>
+    );
+  }
+
+  await act(async () => {
+    root.render(<TutorialGalleryHarness />);
+  });
+  await act(async () => {
+    api.start();
+  });
+  await vi.waitFor(() => expect(api.status).toBe('ready'));
+  expect(api.sandbox.images).toHaveLength(1);
+
+  // 夕焼けタグを追加して練習生成を 1 回行う
+  vi.useFakeTimers();
+  vi.setSystemTime(Date.UTC(2026, 11, 29, 8, 0, 10));
+  await act(async () => {
+    api.sandbox.dispatch({
+      type: 'add',
+      target: 'base',
+      category: 'background',
+      tag: 'sunset',
+      weight: 1,
+    });
+  });
+  await act(async () => {
+    api.sandbox.simulateGenerate();
+  });
+  vi.useRealTimers();
+  expect(api.sandbox.images).toHaveLength(2);
+
+  // 後からタグを変更（重みを 1.2 に上げる）しても、作成済みの画像は変化しない
+  await act(async () => {
+    const sunsetTag = api.sandbox.workspace.base.background.find((t) => t.tag === 'sunset');
+    if (sunsetTag) {
+      api.sandbox.dispatch({
+        type: 'setWeight',
+        target: 'base',
+        category: 'background',
+        id: sunsetTag.id,
+        weight: 1.2,
+      });
+    }
+  });
+
+  // 初期サンプルと生成結果を両方ピン留めして ZIP 保存
+  const [generatedImg, initialImg] = api.sandbox.images;
+  await act(async () => {
+    api.sandbox.togglePinned(initialImg!.id);
+    api.sandbox.togglePinned(generatedImg!.id);
+  });
+  await act(async () => {
+    zipButton().click();
+  });
+  await vi.waitFor(() => expect(saved).toHaveLength(1), { timeout: 5000 });
+
+  const files = unzipSync(new Uint8Array(await saved[0]!.blob.arrayBuffer()));
+  const expectedOrder = [initialImg!, generatedImg!];
+  const expectedNames = expectedOrder.map((img) => imageFileName(img));
+  expect(expectedNames.every((name) => name.endsWith('.webp'))).toBe(true);
+  expect(Object.keys(files)).toEqual(expectedNames);
+  expect(Buffer.from(files[expectedNames[0]!]!).equals(Buffer.from(dayBytes))).toBe(true);
+  // 初期ワークスペースでは character 1 の hat が ON のため、sunset 追加後の生成画像は sample-sunset-hat.webp になる
+  expect(Buffer.from(files[expectedNames[1]!]!).equals(Buffer.from(hatBytes))).toBe(true);
+  expect(api.sandbox.images.every((img) => img.downloaded)).toBe(true);
 });

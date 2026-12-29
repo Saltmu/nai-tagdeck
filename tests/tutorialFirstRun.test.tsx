@@ -35,6 +35,16 @@ beforeEach(() => {
   vi.mocked(getKV).mockResolvedValue(undefined);
   vi.mocked(setKV).mockResolvedValue(undefined);
   vi.mocked(listEntries).mockResolvedValue([]);
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    if (/^https?:\/\//i.test(url)) {
+      throw new Error(`Unexpected external fetch in test: ${url}`);
+    }
+    return new Response(new Uint8Array([0x52, 0x49, 0x46, 0x46]), {
+      status: 200,
+      headers: { 'Content-Type': 'image/webp' },
+    });
+  });
   container = document.createElement('div');
   document.body.append(container);
   root = createRoot(container);

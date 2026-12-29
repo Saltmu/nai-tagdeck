@@ -97,7 +97,11 @@ describe('tutorial overlay loading, error, and restart lifecycle', () => {
       createTutorialSampleWorkspace: () => ReturnType<typeof makeEmptyWorkspace>;
       createTutorialDictionary: () => Array<{ id: string; tag: string; alias: string; category: string }>;
     }>();
-    const imgDeferred = createDeferred<{ getSampleIllustrationSrc: () => string }>();
+    const imgDeferred = createDeferred<{
+      SAMPLE_ILLUSTRATION_URLS: readonly string[];
+      getSampleIllustrationSrc: () => string;
+      fetchSampleIllustrationBlob: (url: string, signal?: AbortSignal) => Promise<Blob>;
+    }>();
     const createWorkspaceSpy = vi.fn(() => makeEmptyWorkspace('sunset'));
 
     vi.doMock('../src/tutorial/tutorialData', () => dataDeferred.promise);
@@ -162,7 +166,11 @@ describe('tutorial overlay loading, error, and restart lifecycle', () => {
         createTutorialSampleWorkspace: createWorkspaceSpy,
         createTutorialDictionary: () => [],
       });
-      imgDeferred.resolve({ getSampleIllustrationSrc: () => 'data:image/webp;base64,LATE' });
+      imgDeferred.resolve({
+        SAMPLE_ILLUSTRATION_URLS: ['data:image/webp;base64,LATE'],
+        getSampleIllustrationSrc: () => 'data:image/webp;base64,LATE',
+        fetchSampleIllustrationBlob: async () => new Blob([new Uint8Array([0x52, 0x49, 0x46, 0x46])], { type: 'image/webp' }),
+      });
       await Promise.all([dataDeferred.promise, imgDeferred.promise]);
     });
     expect(createWorkspaceSpy).not.toHaveBeenCalled();
@@ -173,7 +181,9 @@ describe('tutorial overlay loading, error, and restart lifecycle', () => {
     const dataDeferred = createDeferred<never>();
     vi.doMock('../src/tutorial/tutorialData', () => dataDeferred.promise);
     vi.doMock('../src/tutorial/SampleIllustration', async () => ({
+      SAMPLE_ILLUSTRATION_URLS: ['data:image/webp;base64,MOCK'],
       getSampleIllustrationSrc: () => 'data:image/webp;base64,MOCK',
+      fetchSampleIllustrationBlob: async () => new Blob([new Uint8Array([0x52, 0x49, 0x46, 0x46])], { type: 'image/webp' }),
     }));
     vi.doMock('../src/components/TutorialOverlay', async () => ({
       TutorialOverlay: () => <div className="tutorial-overlay-root" />,
@@ -224,7 +234,9 @@ describe('tutorial overlay loading, error, and restart lifecycle', () => {
       createTutorialDictionary: () => [],
     }));
     vi.doMock('../src/tutorial/SampleIllustration', async () => ({
+      SAMPLE_ILLUSTRATION_URLS: ['data:image/webp;base64,MOCK'],
       getSampleIllustrationSrc: () => 'data:image/webp;base64,MOCK',
+      fetchSampleIllustrationBlob: async () => new Blob([new Uint8Array([0x52, 0x49, 0x46, 0x46])], { type: 'image/webp' }),
     }));
     vi.doMock('../src/components/TutorialOverlay', async () => {
       throw new Error('chunk failed');
@@ -261,6 +273,13 @@ describe('tutorial overlay loading, error, and restart lifecycle', () => {
   });
 
   it('ignores stale start resolution after restart and keeps only the latest session ready state', async () => {
+    // 同一 tick の二重 dynamic import 時に Vitest の doMock が実モジュールへフォールバックするケースに備えて fetch もモックする
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
+      new Response(new Uint8Array([0x52, 0x49, 0x46, 0x46]), {
+        status: 200,
+        headers: { 'Content-Type': 'image/webp' },
+      }),
+    );
     const createWorkspaceSpy = vi.fn(() => makeEmptyWorkspace('second-session-tag'));
     vi.doMock('../src/tutorial/tutorialData', async () => ({
       PRACTICE_TOKEN: 'pst-mock-tutorial-token',
@@ -270,7 +289,9 @@ describe('tutorial overlay loading, error, and restart lifecycle', () => {
       ],
     }));
     vi.doMock('../src/tutorial/SampleIllustration', async () => ({
+      SAMPLE_ILLUSTRATION_URLS: ['data:image/webp;base64,SECOND'],
       getSampleIllustrationSrc: () => 'data:image/webp;base64,SECOND',
+      fetchSampleIllustrationBlob: async () => new Blob([new Uint8Array([0x52, 0x49, 0x46, 0x46])], { type: 'image/webp' }),
     }));
     vi.doMock('../src/components/TutorialOverlay', async () => ({
       TutorialOverlay: ({
@@ -343,7 +364,9 @@ describe('tutorial overlay loading, error, and restart lifecycle', () => {
       ],
     }));
     vi.doMock('../src/tutorial/SampleIllustration', async () => ({
+      SAMPLE_ILLUSTRATION_URLS: ['data:image/webp;base64,STRICT'],
       getSampleIllustrationSrc: () => 'data:image/webp;base64,STRICT',
+      fetchSampleIllustrationBlob: async () => new Blob([new Uint8Array([0x52, 0x49, 0x46, 0x46])], { type: 'image/webp' }),
     }));
     vi.doMock('../src/components/TutorialOverlay', async () => ({
       TutorialOverlay: ({ onClose, stepIndex, totalSteps }: { onClose: () => void; stepIndex: number; totalSteps: number }) => (
@@ -375,5 +398,81 @@ describe('tutorial overlay loading, error, and restart lifecycle', () => {
     });
     expect(container.textContent).not.toContain('チュートリアルを準備しています…');
     expect(container.querySelector('.app-dialog')).toBeNull();
+  });
+
+  it('shows error overlay when sample image blob fetch fails, recovers on retry, and aborts in-flight fetch on close', async () => {
+    let attempt = 0;
+    const signals: AbortSignal[] = [];
+    const inflightDeferred = createDeferred<Blob>();
+
+    vi.doMock('../src/tutorial/tutorialData', async () => ({
+      PRACTICE_TOKEN: 'pst-mock-tutorial-token',
+      createTutorialSampleWorkspace: () => makeEmptyWorkspace('sunset'),
+      createTutorialDictionary: () => [],
+    }));
+    vi.doMock('../src/tutorial/SampleIllustration', async () => ({
+      SAMPLE_ILLUSTRATION_URLS: ['data:image/webp;base64,MOCK'],
+      getSampleIllustrationSrc: () => 'data:image/webp;base64,MOCK',
+      fetchSampleIllustrationBlob: async (_url: string, signal?: AbortSignal) => {
+        if (signal) signals.push(signal);
+        attempt += 1;
+        if (attempt === 1) throw new Error('HTTP 500');
+        if (attempt === 2) return new Blob([new Uint8Array([0x52, 0x49, 0x46, 0x46])], { type: 'image/webp' });
+        return inflightDeferred.promise;
+      },
+    }));
+
+    const { useTutorialOverlay } = await import('../src/hooks/useTutorialOverlay');
+    let api!: ReturnType<typeof useTutorialOverlay>;
+    function Harness() {
+      api = useTutorialOverlay(() => {});
+      return null;
+    }
+
+    await act(async () => {
+      root.render(<Harness />);
+    });
+
+    // 1回目: fetch 失敗で error 状態になり、壊れた画像は作られない
+    await act(async () => {
+      api.start();
+    });
+    await vi.waitFor(() => {
+      expect(api.status).toBe('error');
+    });
+    expect(api.loadError).toContain('HTTP 500');
+    expect(api.sandbox.images).toHaveLength(0);
+
+    // 再試行: 成功して ready になり、実 Blob が保持される
+    await act(async () => {
+      api.retry();
+    });
+    await vi.waitFor(() => {
+      expect(api.status).toBe('ready');
+    });
+    expect(api.sandbox.images).toHaveLength(1);
+    expect(api.sandbox.images[0]!.blob.size).toBe(4);
+    expect(api.sandbox.images[0]!.blob.type).toBe('image/webp');
+
+    // 3回目: 読み込み中に close すると AbortSignal が中断され、後から解決しても反映されない
+    await act(async () => {
+      api.start();
+    });
+    expect(api.status).toBe('loading');
+    const abortSignal = signals[signals.length - 1]!;
+    expect(abortSignal.aborted).toBe(false);
+
+    await act(async () => {
+      api.close();
+    });
+    expect(abortSignal.aborted).toBe(true);
+    expect(api.status).toBe('idle');
+
+    await act(async () => {
+      inflightDeferred.resolve(new Blob([new Uint8Array([0x52, 0x49, 0x46, 0x46])], { type: 'image/webp' }));
+      await inflightDeferred.promise;
+    });
+    expect(api.status).toBe('idle');
+    expect(api.sandbox.images).toHaveLength(0);
   });
 });
