@@ -25,6 +25,13 @@ interface Props extends SampleIllustrationOptions {
   compact?: boolean;
 }
 
+export const SAMPLE_ILLUSTRATION_URLS = [
+  sampleDayUrl,
+  sampleSunsetUrl,
+  sampleSunsetStrongUrl,
+  sampleSunsetHatUrl,
+] as const;
+
 /** タグ状態に応じたサンプルイラスト画像（WebP）の URL を返す。 */
 export function getSampleIllustrationSrc({
   sunset = true,
@@ -35,6 +42,16 @@ export function getSampleIllustrationSrc({
   if (sunsetWeight > 1.01) return sampleSunsetStrongUrl;
   if (hat) return sampleSunsetHatUrl;
   return sampleSunsetUrl;
+}
+
+/** Vite が解決した同梱サンプル画像 URL から実データの WebP Blob を取得する。 */
+export async function fetchSampleIllustrationBlob(url: string, signal?: AbortSignal): Promise<Blob> {
+  const response = await fetch(url, { signal });
+  if (!response.ok) {
+    throw new Error(`サンプル画像の読み込みに失敗しました (${response.status})`);
+  }
+  const bytes = await response.arrayBuffer();
+  return new Blob([bytes], { type: 'image/webp' });
 }
 
 /** チュートリアル用の「夕暮れの街を歩く人物」生成例（アニメ調 WebP 画像）。 */

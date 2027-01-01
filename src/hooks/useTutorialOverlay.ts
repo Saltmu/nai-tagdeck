@@ -162,12 +162,24 @@ const PRACTICE_TOKEN_FALLBACK = 'pst-tutorial-sample-token-00000000';
 
 type SampleSrcResolver = (options?: SampleIllustrationOptions) => string;
 
-function createInitialSampleImages(resolveSrc: SampleSrcResolver): GeneratedImage[] {
+function getRequiredSampleBlob(sampleBlobs: ReadonlyMap<string, Blob>, url: string): Blob {
+  const blob = sampleBlobs.get(url);
+  if (!blob) {
+    throw new Error('サンプル画像のデータを取得できませんでした');
+  }
+  return blob;
+}
+
+function createInitialSampleImages(
+  resolveSrc: SampleSrcResolver,
+  sampleBlobs: ReadonlyMap<string, Blob>,
+): GeneratedImage[] {
+  const url = resolveSrc({ sunset: false, hat: false });
   return [
     {
       id: 'tutorial-img-initial',
-      url: resolveSrc({ sunset: false, hat: false }),
-      blob: new Blob(['tutorial-sample'], { type: 'image/webp' }),
+      url,
+      blob: getRequiredSampleBlob(sampleBlobs, url),
       seed: 123456789,
       width: 832,
       height: 1216,
@@ -210,11 +222,13 @@ export function useTutorialOverlay(onTabRequest: (tab: 'editor' | 'generate' | '
 
   // 進行中ロードの識別子。終了や再開始の後に解決・拒否された古い Promise を破棄する。
   const loadIdRef = useRef(0);
+  const loadAbortRef = useRef<AbortController | null>(null);
   const mountedRef = useRef(true);
   const lastStartOptionsRef = useRef<StartTutorialOptions>({});
 
   // 練習専用インメモリ状態（本番データ・ストレージ・API に一切触れない）
   const sampleSrcRef = useRef<SampleSrcResolver | null>(null);
+  const sampleBlobsRef = useRef<Map<string, Blob>>(new Map());
   const [workspace, rawDispatch] = useReducer(workspaceReducer, undefined, emptyWorkspace);
   const [dictEntries, setDictEntries] = useState<DictEntry[]>([]);
   const [images, setImages] = useState<GeneratedImage[]>([]);
@@ -228,6 +242,8 @@ export function useTutorialOverlay(onTabRequest: (tab: 'editor' | 'generate' | '
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+      loadAbortRef.current?.abort();
+      loadAbortRef.current = null;
     };
   }, []);
 
@@ -257,6 +273,7 @@ export function useTutorialOverlay(onTabRequest: (tab: 'editor' | 'generate' | '
 
   const resetSandboxState = useCallback(() => {
     sampleSrcRef.current = null;
+    sampleBlobsRef.current = new Map();
     rawDispatch({ type: 'replace', workspace: emptyWorkspace() });
     setDictEntries([]);
     setImages([]);
@@ -270,6 +287,9 @@ export function useTutorialOverlay(onTabRequest: (tab: 'editor' | 'generate' | '
   const start = useCallback(
     (options: StartTutorialOptions = {}) => {
       const requestId = ++loadIdRef.current;
+      loadAbortRef.current?.abort();
+      const controller = new AbortController();
+      loadAbortRef.current = controller;
       lastStartOptionsRef.current = options;
       const startIdx = Math.max(0, stepIndexForScene(options.scene));
       resetSandboxState();
@@ -285,17 +305,32 @@ export function useTutorialOverlay(onTabRequest: (tab: 'editor' | 'generate' | '
         import('../tutorial/tutorialData'),
         import('../tutorial/SampleIllustration'),
       ])
-        .then(([dataMod, imgMod]) => {
+        .then(async ([dataMod, imgMod]) => {
           if (!mountedRef.current || loadIdRef.current !== requestId) return;
+          const sampleBlobs = new Map<string, Blob>();
+          await Promise.all(
+            imgMod.SAMPLE_ILLUSTRATION_URLS.map(async (url) => {
+              const blob = await imgMod.fetchSampleIllustrationBlob(url, controller.signal);
+              sampleBlobs.set(url, blob);
+            }),
+          );
+          if (!mountedRef.current || loadIdRef.current !== requestId) return;
+          if (loadAbortRef.current === controller) {
+            loadAbortRef.current = null;
+          }
           sampleSrcRef.current = imgMod.getSampleIllustrationSrc;
+          sampleBlobsRef.current = sampleBlobs;
           rawDispatch({ type: 'replace', workspace: dataMod.createTutorialSampleWorkspace() });
           setDictEntries(dataMod.createTutorialDictionary());
-          setImages(createInitialSampleImages(imgMod.getSampleIllustrationSrc));
+          setImages(createInitialSampleImages(imgMod.getSampleIllustrationSrc, sampleBlobs));
           setPracticeToken(dataMod.PRACTICE_TOKEN);
           setStatus('ready');
         })
         .catch((error: unknown) => {
           if (!mountedRef.current || loadIdRef.current !== requestId) return;
+          if (loadAbortRef.current === controller) {
+            loadAbortRef.current = null;
+          }
           setLoadError(error instanceof Error ? error.message : String(error));
           setStatus('error');
         });
@@ -309,6 +344,8 @@ export function useTutorialOverlay(onTabRequest: (tab: 'editor' | 'generate' | '
 
   const close = useCallback(() => {
     loadIdRef.current += 1;
+    loadAbortRef.current?.abort();
+    loadAbortRef.current = null;
     resetSandboxState();
     setLoadError(null);
     setStatus('idle');
@@ -426,16 +463,18 @@ export function useTutorialOverlay(onTabRequest: (tab: 'editor' | 'generate' | '
   const simulateGenerate = useCallback(() => {
     const resolveSrc = sampleSrcRef.current;
     if (generating || status !== 'ready' || !resolveSrc) return;
-    setGenerating(true);
     const { sunset, sunsetWeight, hat } = summarizeWorkspaceState(workspace);
+    const imgUrl = resolveSrc({ sunset, sunsetWeight, hat });
+    const blob = sampleBlobsRef.current.get(imgUrl);
+    if (!blob) return;
+    setGenerating(true);
     const size = resolveSize(generation);
     const basePrompt = buildPrompt(workspace.base, syntax);
     const charPrompts = buildCharacterPrompts(workspace.characters, syntax);
-    const imgUrl = resolveSrc({ sunset, sunsetWeight, hat });
     const nextImg: GeneratedImage = {
       id: `tutorial-gen-${Date.now()}`,
       url: imgUrl,
-      blob: new Blob(['tutorial-generated'], { type: 'image/webp' }),
+      blob,
       seed: generation.seed ?? Math.floor(100000000 + Math.random() * 899999999),
       width: size.width,
       height: size.height,
