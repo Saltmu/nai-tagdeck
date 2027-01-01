@@ -250,3 +250,13 @@ export function parseTagList(text: string, onWeightAdjusted?: (tag: string, weig
   }
   return out;
 }
+
+export {
+  buildLocalPromptFromWorkspace,
+  convertNovelAIPromptsToLocal,
+  escapeLocalPromptTag,
+  formatLocalTag,
+  type LocalPromptCharacterInput,
+  type LocalPromptModel,
+  type LocalPromptResult,
+} from './localPrompt';
