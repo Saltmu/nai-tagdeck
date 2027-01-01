@@ -159,7 +159,13 @@ describe('tutorial entry links', () => {
 
 describe('TutorialApp', () => {
   it('completes phases 1 through 4 without API calls or persistent storage writes', async () => {
-    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      return new Response(new Uint8Array([0x52, 0x49, 0x46, 0x46]), {
+        status: 200,
+        headers: { 'Content-Type': 'image/webp', 'X-Mock-Url': url },
+      });
+    });
     const setItemSpy = vi.spyOn(Storage.prototype, 'setItem');
 
     await act(async () => {
@@ -277,7 +283,13 @@ describe('TutorialApp', () => {
     clickButton('プロンプトのコピー手順を見る');
     expect(container.textContent).toContain('ベースとキャラそれぞれの「コピー」ボタン');
 
-    expect(fetchSpy).not.toHaveBeenCalled();
+    // NovelAI API など外部 URL への fetch は発生せず、同梱サンプル画像 URL のみ取得される
+    expect(
+      fetchSpy.mock.calls.every(([input]) => {
+        const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+        return !/^https?:\/\//i.test(url);
+      }),
+    ).toBe(true);
     expect(setItemSpy).not.toHaveBeenCalled();
   });
 
@@ -380,7 +392,13 @@ describe('TutorialOverlay and WebP SampleIllustration', () => {
   });
 
   it('launches overlay interactively on SettingsView click and tracks actions in memory without API calls', async () => {
-    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      return new Response(new Uint8Array([0x52, 0x49, 0x46, 0x46]), {
+        status: 200,
+        headers: { 'Content-Type': 'image/webp', 'X-Mock-Url': url },
+      });
+    });
     const setItemSpy = vi.spyOn(Storage.prototype, 'setItem');
     const tabChanges: string[] = [];
 
@@ -472,7 +490,12 @@ describe('TutorialOverlay and WebP SampleIllustration', () => {
     // 終了ボタンでオーバーレイが閉じる
     clickButton('終了');
     expect(container.querySelector('.tutorial-overlay-root')).toBeNull();
-    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(
+      fetchSpy.mock.calls.every(([input]) => {
+        const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+        return !/^https?:\/\//i.test(url);
+      }),
+    ).toBe(true);
     expect(setItemSpy).not.toHaveBeenCalled();
   });
 });
