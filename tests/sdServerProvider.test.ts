@@ -228,7 +228,7 @@ describe('createSdServerGenerationProvider', () => {
       height: 1024,
       prompt: '1girl, (blue eyes:1.2), red scarf',
       negativePrompt: 'lowres, blurry',
-      characterDetails: [{ prompt: 'red scarf', negative: 'blurry' }],
+      characterDetails: [],
       params: {
         mode: 'furry',
         steps: 32,

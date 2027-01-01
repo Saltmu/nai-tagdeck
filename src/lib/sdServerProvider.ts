@@ -1,4 +1,4 @@
-import type { GeneratedCharacterDetail, GeneratedImageParams } from '../hooks/useImages';
+import type { GeneratedImageParams } from '../hooks/useImages';
 import { normalizeSeed } from './generation';
 import type {
   GenerationProvider,
@@ -41,16 +41,11 @@ function mergePrompts(
   prompt: string,
   negative: string,
   characters: readonly GenerationProviderCharacter[],
-): { prompt: string; negativePrompt: string; characterDetails: GeneratedCharacterDetail[] } {
+): { prompt: string; negativePrompt: string } {
   const activeCharacters = characters.filter((c) => c.prompt.trim().length > 0);
   const mergedPrompt = joinPromptParts([prompt, ...activeCharacters.map((c) => c.prompt)]);
   const mergedNegative = joinPromptParts([negative, ...activeCharacters.map((c) => c.negative)]);
-  // sd-server はキャラクター座標指定に非対応のため center は記録しない
-  const characterDetails: GeneratedCharacterDetail[] = activeCharacters.map((c) => ({
-    prompt: c.prompt,
-    negative: c.negative,
-  }));
-  return { prompt: mergedPrompt, negativePrompt: mergedNegative, characterDetails };
+  return { prompt: mergedPrompt, negativePrompt: mergedNegative };
 }
 
 /**
@@ -67,7 +62,7 @@ export function createSdServerGenerationProvider(config: SdServerProviderConfig 
     async generate(input: GenerationProviderInput, signal: AbortSignal): Promise<GenerationProviderOutput> {
       if (signal.aborted) throw createAbortError(signal);
 
-      const { prompt, negativePrompt, characterDetails } = mergePrompts(
+      const { prompt, negativePrompt } = mergePrompts(
         input.prompt,
         input.negative,
         input.characters,
@@ -102,7 +97,8 @@ export function createSdServerGenerationProvider(config: SdServerProviderConfig 
           height: body.height,
           prompt: body.prompt,
           negativePrompt: body.negative_prompt,
-          characterDetails,
+          // 結合済みプロンプトとの重複復元を防ぐため、単一プロンプト送信時は空配列で記録する
+          characterDetails: [],
           params,
         },
       };
