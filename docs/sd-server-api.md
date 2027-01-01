@@ -262,10 +262,11 @@
    - `vite.config.ts`（`CSP_DIRECTIVES`）および `deploy/htaccess.example` の `connect-src` を、`https://image.novelai.net` に加えてループバック限定（`http://127.0.0.1:* http://localhost:*`、必要に応じて `https://127.0.0.1:* https://localhost:*`）へ最小拡張する。
    - これにより、ローカル本番ビルド配信（`npm run preview`）と公開 HTTPS 配信（Chrome / Edge / Firefox＋`loopback-network` 権限許可）の双方で、`http://127.0.0.1:8368`（任意ポート含む）へ直接接続できる。
 2. **開発環境（#270）**:
-   - `sd-server --cors-origins http://localhost:5173` による直接接続に加え、Vite の `server.proxy`（例: `/sdcpp` → `http://127.0.0.1:8368`）を設定可能にしておくと `--cors-origins` なしでも開発できる。
+   - 基本は `sd-server --cors-origins http://localhost:5173` による直接接続とする。
+   - Vite の `server.proxy`（例: `/sdcpp` → `http://127.0.0.1:8368`）を併用する場合、同一オリジンの `POST` でもブラウザは `Origin: http://localhost:5173` を送信するため、`changeOrigin: true` で `Host` を `127.0.0.1:8368` に書き換えただけでは `server_access.cpp` の `origin == "http://" + host` 検証に一致せず `403 Request origin is not allowed` になる。`--cors-origins http://localhost:5173` を併記するか、開発プロキシ側で `Host` を `localhost:5173` のまま維持する（`changeOrigin: false`）／上流の `Origin` ヘッダーを調整する必要がある。
 3. **ユーザー向け標準案内（#270 ガイド）**:
    - **Chrome / Edge / Firefox**: 公開 HTTPS 版またはローカル配信版から `sd-server --cors-origins <利用オリジン>` へ接続し、ブラウザのローカルネットワーク（ループバック）アクセス確認が出た場合は許可する。
-   - **Safari や権限許可を避けたい環境**: HTTPS → HTTP ループバックが Mixed Content 等で制限される可能性があるため、ローカル配信（`npm run preview` 等）または同一オリジンのローカル HTTPS リバースプロキシ経由を代替手順として案内する。
+   - **Safari や権限許可を避けたい環境**: HTTPS → HTTP ループバックが Mixed Content 等で制限される可能性があるため、ローカル配信（`npm run preview` 等）または同一オリジンのローカル HTTPS リバースプロキシ経由を代替手順として案内する（なお `server_access.cpp` は `Origin` が `http://<Host>` と一致する場合のみ同一オリジンとみなすため、HTTPS リバースプロキシ経由の `POST` でも `sd-server` 側に `--cors-origins https://<プロキシオリジン>` を指定するか、プロキシ側で上流の `Origin` ヘッダーを除去・調整する）。
 
 ## 5. 未検証事項
 
