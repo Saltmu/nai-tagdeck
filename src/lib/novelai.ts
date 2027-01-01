@@ -1,5 +1,6 @@
 import { unzipSync } from 'fflate';
 import { prefixFurryDataset } from './prompt';
+import type { ImageResult } from './generationProvider';
 import { validateToken } from './token';
 
 /**
@@ -327,11 +328,7 @@ export class NovelAIError extends Error {
   }
 }
 
-export interface ImageResult {
-  blob: Blob;
-  /** JSON 応答にシードが含まれていればその値。 */
-  seed?: number;
-}
+export type { ImageResult };
 
 /** 先頭のバイト列から画像の種類を判定する。 */
 export function sniffImageType(bytes: Uint8Array): string | null {
