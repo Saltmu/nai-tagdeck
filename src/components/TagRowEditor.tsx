@@ -254,7 +254,7 @@ export function TagRowEditor({
                 checked={saveToDict}
                 onChange={(e) => setSaveToDict(e.target.checked)}
               />
-              <span>辞書にも登録・更新する</span>
+              <span>辞書登録・更新する</span>
             </label>
           )}
           {isStayingUnclassifiedForDict && (
