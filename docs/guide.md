@@ -109,7 +109,7 @@ NovelAI API の代わりに、手元で起動した `stable-diffusion.cpp`（`sd
 - **キャラクター座標指定**: 単一プロンプトへ順に結合され、座標（`center`）は適用されません。
 - **ケモノモードの `fur dataset` 自動付与**: ローカル生成時は自動付与しません（編集状態や NovelAI 向け出力は維持されます）。
 - **重み記法と LoRA**: NovelAI 記法は `(tag:w)` 形式へ自動変換されます（正プロンプトの負の重みはネガティブ側へ移動、重み `0` は除外）。Anima は構造上 Qwen3 側重みが `1.0` 固定・T5 側のみ適用されるため、SDXL より効果は緩やかです。プロンプト内の `<lora:...>` 埋め込みは非対応です。
-- **実機確認状況**: SDXL（Windows / RTX 5050 Vulkan）での生成と Chrome / Edge / Firefox の接続は確認済みです（[sd-server API 調査・検証メモ](sd-server-api.md) 参照）。Anima 実モデル生成および Safari での接続は未検証です。
+- **実機確認状況**: SDXL（`JANKU v7.777.safetensors`）および Anima（`JANIMA29B_V1.1_int8.safetensors` + `qwen_image_vae.safetensors` + `qwen_3_06b_base.safetensors`）での実機生成・履歴 / ギャラリー・比較・NSFW 判定・PNG 保存・NovelAI 切り戻しを確認済みです（Windows / RTX 5050 Vulkan、2027-01-02）。Chrome / Edge / Firefox の接続は確認済み（[sd-server API 調査・検証メモ](sd-server-api.md) 参照）、Safari での接続は未検証です。
 
 ## 精密参照とインペイント
 
