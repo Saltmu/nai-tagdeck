@@ -244,4 +244,36 @@ describe('タグの長押し並べ替え・半透明フロート・FLIP アニ�
       Object.defineProperty(window, 'matchMedia', { configurable: true, writable: true, value: originalMatchMedia });
     }
   });
+
+  it('タッチシーケンス開始前から non-passive な touchmove を登録し、待機中はスクロールを妨げず長押し成立後のみ preventDefault する', async () => {
+    await act(async () => root.render(<Harness />));
+    const list = container.querySelector<HTMLUListElement>('.tag-list')!;
+    setupRowRects(list, 40);
+
+    const firstLabel = list.children[0]!.querySelector<HTMLElement>('.tag-check')!;
+
+    // 長押し開始前・待機中は touchmove を preventDefault しない
+    await act(async () => {
+      firstLabel.dispatchEvent(pointerEvent('pointerdown', { clientX: 40, clientY: 20 }));
+    });
+    const waitingTouchMove = new Event('touchmove', { bubbles: true, cancelable: true });
+    list.dispatchEvent(waitingTouchMove);
+    expect(waitingTouchMove.defaultPrevented).toBe(false);
+
+    // 320ms 経過で長押し成立 → touchmove を preventDefault する
+    await act(async () => {
+      vi.advanceTimersByTime(320);
+    });
+    const activeTouchMove = new Event('touchmove', { bubbles: true, cancelable: true });
+    list.dispatchEvent(activeTouchMove);
+    expect(activeTouchMove.defaultPrevented).toBe(true);
+
+    // ドロップ後は再び preventDefault しない
+    await act(async () => {
+      window.dispatchEvent(pointerEvent('pointerup', { clientX: 40, clientY: 20 }));
+    });
+    const afterTouchMove = new Event('touchmove', { bubbles: true, cancelable: true });
+    list.dispatchEvent(afterTouchMove);
+    expect(afterTouchMove.defaultPrevented).toBe(false);
+  });
 });

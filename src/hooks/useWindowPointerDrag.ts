@@ -91,11 +91,8 @@ export function useWindowPointerDrag({
       let latestY = startY;
       let active = !useLongPress;
       let timer: number | null = null;
-      let blockTouchActive = false;
+      let blockContextMenuActive = false;
 
-      const preventTouchScroll = (ev: TouchEvent) => {
-        if (ev.cancelable) ev.preventDefault();
-      };
       const preventContextMenu = (ev: Event) => {
         ev.preventDefault();
       };
@@ -110,8 +107,7 @@ export function useWindowPointerDrag({
           } catch {
             // 非対応・制限環境では無視
           }
-          blockTouchActive = true;
-          window.addEventListener('touchmove', preventTouchScroll, { passive: false });
+          blockContextMenuActive = true;
           window.addEventListener('contextmenu', preventContextMenu);
         }
         onStartRef.current?.({ clientY: latestY });
@@ -126,9 +122,8 @@ export function useWindowPointerDrag({
         window.removeEventListener('pointermove', move);
         window.removeEventListener('pointerup', end);
         window.removeEventListener('pointercancel', end);
-        if (blockTouchActive) {
-          blockTouchActive = false;
-          window.removeEventListener('touchmove', preventTouchScroll);
+        if (blockContextMenuActive) {
+          blockContextMenuActive = false;
           window.removeEventListener('contextmenu', preventContextMenu);
         }
         const wasActive = active;

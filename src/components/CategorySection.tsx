@@ -158,6 +158,25 @@ export const CategorySection = memo(function CategorySection({
   }, [open, canSort]);
 
   const listRef = useRef<HTMLUListElement>(null);
+  const draggingActiveRef = useRef(false);
+  draggingActiveRef.current = dragOverlay !== null;
+
+  // Android Chrome 等では touchstart 時点で non-passive な touchmove リスナーが存在しないと
+  // 後からスクロールを抑止できないため、長押し並べ替え有効時に事前登録し、ドラッグ中のみ preventDefault する。
+  const canLongPress = open && canSort && !filtering && visibleItems.length > 1;
+  useEffect(() => {
+    const list = listRef.current;
+    if (!list || !canLongPress) return;
+    const onTouchMove = (ev: TouchEvent) => {
+      if (draggingActiveRef.current && ev.cancelable) {
+        ev.preventDefault();
+      }
+    };
+    list.addEventListener('touchmove', onTouchMove, { passive: false });
+    return () => {
+      list.removeEventListener('touchmove', onTouchMove);
+    };
+  }, [canLongPress]);
   const internalDraftRef = useRef<TagInputDraft>({ text: '', picked: null });
   const draftRef = externalDraftRef ?? internalDraftRef;
   const itemsRef = useRef(allItems);
@@ -390,6 +409,7 @@ export const CategorySection = memo(function CategorySection({
           if (!item) return;
           const rowKey = duplicateIdsRef.current.has(item.tag.id) ? `${item.category}:${item.tag.id}` : item.tag.id;
           const aliases = resolveTagAliases(item.tag.tag, aliasMapRef.current) ?? [];
+          draggingActiveRef.current = true;
           setDragOverlay({
             rowKey,
             id: item.tag.id,
@@ -464,6 +484,7 @@ export const CategorySection = memo(function CategorySection({
           }
         },
         onDragEnd: (id) => {
+          draggingActiveRef.current = false;
           setDragOverlay((prev) => (prev && prev.id === id ? null : prev));
         },
       });
