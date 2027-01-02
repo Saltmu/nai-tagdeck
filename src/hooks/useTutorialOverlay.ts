@@ -393,7 +393,7 @@ export function useTutorialOverlay(onTabRequest: (tab: 'editor' | 'generate' | '
             action: action.type === 'moveTag' ? 'タグのカテゴリを移動しました' : 'タグ名を更新しました',
             before: '元のタグ設定',
             after: '単体編集パネルから変更を反映',
-            point: '編集パネルでは「辞書にも登録・更新する」にチェックすると辞書も同時更新できます。',
+            point: '編集パネルでは「辞書登録・更新する」にチェックすると辞書も同時更新できます。',
           });
         }
       }

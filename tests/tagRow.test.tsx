@@ -396,7 +396,9 @@ it('moves only when dictionary checkbox is unchecked, and saves to dictionary + 
   await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="1girl を編集"]')!.click());
 
   const catSelect = container.querySelector<HTMLSelectElement>('select[aria-label="1girl のカテゴリ"]')!;
-  const dictCheck = container.querySelector<HTMLInputElement>('.tag-edit-dict-check input[type="checkbox"]')!;
+  const dictCheckLabel = container.querySelector<HTMLLabelElement>('.tag-edit-dict-check')!;
+  expect(dictCheckLabel.textContent).toBe('辞書登録・更新する');
+  const dictCheck = dictCheckLabel.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
   expect(dictCheck.checked).toBe(false);
   await act(async () => {
     catSelect.value = JSON.stringify(['base', 'appearance']);

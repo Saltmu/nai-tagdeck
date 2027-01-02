@@ -388,6 +388,7 @@
 .tag-edit-dict-check {
   display: inline-flex;
   align-items: center;
+  align-self: flex-start;
   gap: 0.45rem;
   font-size: var(--text-sm);
   cursor: pointer;
@@ -459,7 +460,7 @@
   color: var(--accent-text);
 }
 
-.tag-edit input {
+.tag-edit input:not([type='checkbox']) {
   flex: 1;
   min-width: 8rem;
 }
