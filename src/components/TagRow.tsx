@@ -1,4 +1,4 @@
-import { memo, useCallback, useState } from 'react';
+import { memo, useCallback, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import type { CategoryKey, PromptCategoryKey, TargetId, WorkTag, WorkspaceCategoryKey } from '../types';
 import { categoryLabel } from '../lib/categories';
 import { WEIGHT_MAX, WEIGHT_MIN, WEIGHT_STEP, clampWeight, isNeutralWeight } from '../lib/prompt';
@@ -8,6 +8,14 @@ import type { RegisterTagDraft } from '../hooks/useTagRegistration';
 import { TagRowEditor } from './TagRowEditor';
 import { WeightInput } from './WeightInput';
 import { EditIcon, TrashIcon } from './icons';
+
+const LONG_PRESS_DELAY_MS = 320;
+const INTERACTIVE_CONTROL_SELECTOR = 'button, select, textarea, a, input:not([type="checkbox"]), .weight-control';
+
+export interface DragStartPayload {
+  clientY: number;
+  rect: DOMRect;
+}
 
 export interface MoveTargetOption {
   target: TargetId;
@@ -25,6 +33,8 @@ export interface MoveTargetGroup {
 
 interface Props {
   tag: WorkTag;
+  /** FLIP アニメーションで要素を識別する安定キー（未指定時は tag.id）。 */
+  rowKey?: string;
   onToggle: (id: string) => void;
   onWeight: (id: string, weight: number) => void;
   onEdit: (id: string, tag: string) => string | null;
@@ -53,11 +63,19 @@ interface Props {
   query?: string;
   /** 並べ替えモード。 */
   sorting?: boolean;
+  /** 通常表示からの長押し並べ替えを許可するか。 */
+  canLongPressDrag?: boolean;
+  /** この行が現在ドラッグ元のプレースホルダーか。 */
+  isDragSource?: boolean;
   canMoveUp?: boolean;
   canMoveDown?: boolean;
   onMove?: (id: string, delta: -1 | 1) => void;
-  /** 「||」をつかんで動かしている間、ポインターの縦位置を渡す。 */
+  /** ドラッグ開始時（並べ替えモード／長押し成立時）に行の矩形とポインター縦位置を渡す。 */
+  onDragStart?: (id: string, payload: DragStartPayload) => void;
+  /** ドラッグ中、ポインターの縦位置を渡す。 */
   onDrag?: (id: string, clientY: number) => void;
+  /** ドラッグ終了時に呼ぶ。 */
+  onDragEnd?: (id: string) => void;
 }
 
 function HighlightText({ text, query }: { text: string; query: string }) {
@@ -87,6 +105,7 @@ function AliasLabel({ alias, query }: { alias: string; query: string }) {
 
 export const TagRow = memo(function TagRow({
   tag,
+  rowKey,
   onToggle,
   onWeight,
   onEdit,
@@ -104,28 +123,93 @@ export const TagRow = memo(function TagRow({
   onMoveTag,
   query = '',
   sorting = false,
+  canLongPressDrag = false,
+  isDragSource = false,
   canMoveUp = false,
   canMoveDown = false,
   onMove,
+  onDragStart,
   onDrag,
+  onDragEnd,
 }: Props) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(tag.tag);
   const [pendingMove, setPendingMove] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const { dragging, startDrag } = useWindowPointerDrag({
-    enabled: sorting,
+  const rowRef = useRef<HTMLLIElement>(null);
+
+  const isEditing = editing && !sorting;
+  const longPressEnabled = !sorting && !isEditing && canLongPressDrag && Boolean(onDrag);
+  const dragEnabled = sorting || longPressEnabled;
+
+  const { pressing, dragging, startDrag, consumeSuppressedClick } = useWindowPointerDrag({
+    enabled: dragEnabled,
+    longPressDelay: sorting ? 0 : LONG_PRESS_DELAY_MS,
+    resetKey: sorting ? 'sort' : 'long-press',
+    onStart: ({ clientY }) => {
+      const rect = rowRef.current?.getBoundingClientRect();
+      if (rect) onDragStart?.(tag.id, { clientY, rect });
+    },
     onMove: (clientY) => onDrag?.(tag.id, clientY),
+    onEnd: () => onDragEnd?.(tag.id),
   });
+
+  const handleRowPointerDown = useCallback(
+    (e: ReactPointerEvent<HTMLLIElement>) => {
+      if (!longPressEnabled) return;
+      const targetEl = e.target instanceof Element ? e.target : null;
+      if (targetEl?.closest(INTERACTIVE_CONTROL_SELECTOR)) return;
+      startDrag(e);
+    },
+    [longPressEnabled, startDrag],
+  );
+
+  const handleRowClickCapture = useCallback(
+    (e: ReactMouseEvent<HTMLLIElement>) => {
+      if (consumeSuppressedClick()) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    },
+    [consumeSuppressedClick],
+  );
+
+  const handleRowContextMenu = useCallback(
+    (e: ReactMouseEvent<HTMLLIElement>) => {
+      if (pressing || dragging) {
+        e.preventDefault();
+      }
+    },
+    [pressing, dragging],
+  );
+
   const handleWeightChange = useCallback((weight: number) => onWeight(tag.id, weight), [onWeight, tag.id]);
   const step = (delta: number) => onWeight(tag.id, clampWeight(tag.weight + delta));
-  const isEditing = editing && !sorting;
   const weightTone = tag.weight <= 0 ? ' is-negative' : isNeutralWeight(tag.weight) ? '' : ' is-weighted';
   const aliasList = typeof aliases === 'string' ? (aliases ? [aliases] : []) : (aliases ?? []);
   const aliasText = aliasList.join(' / ');
+  const dragSource = isDragSource || dragging;
+
+  const rowClassName = [
+    'tag-row',
+    tag.enabled ? '' : 'is-off',
+    isEditing ? 'is-editing' : '',
+    longPressEnabled ? 'is-long-pressable' : '',
+    pressing ? 'is-pressing' : '',
+    dragSource ? 'is-drag-source' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
 
   return (
-    <li className={`tag-row${tag.enabled ? '' : ' is-off'}${isEditing ? ' is-editing' : ''}`}>
+    <li
+      ref={rowRef}
+      className={rowClassName}
+      data-tag-row-key={rowKey ?? tag.id}
+      onPointerDown={longPressEnabled ? handleRowPointerDown : undefined}
+      onClickCapture={longPressEnabled ? handleRowClickCapture : undefined}
+      onContextMenu={longPressEnabled ? handleRowContextMenu : undefined}
+    >
       {isEditing ? (
         <TagRowEditor
           tag={tag}
