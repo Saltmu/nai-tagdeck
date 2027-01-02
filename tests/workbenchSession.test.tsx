@@ -303,7 +303,7 @@ describe('useWorkbenchSession', () => {
     expect(latest.dock.history.canUndo).toBe(false);
     expect(latest.dock.history.canRedo).toBe(false);
 
-    // チュートリアル側の生成・解除・設定移動を呼んでも本番側は一切呼ばれない
+    // チュートリアル側の生成・解除・編集・画像削除・シード適用・設定移動を呼んでも本番側は一切呼ばれない
     await act(async () => {
       await latest.generation.generator.generate({
         token: 'x',
@@ -317,15 +317,24 @@ describe('useWorkbenchSession', () => {
     latest.generation.generator.cancel();
     latest.generation.onClearSeed();
     latest.generation.onOpenSettings();
+    latest.editor.dispatch({ type: 'toggle', target: 'base', category: 'quality', id: 'b1' });
+    latest.images.onRemove('tut-img-1');
+    latest.images.onUseSeed(123);
 
     expect(live.generator.generate).not.toHaveBeenCalled();
     expect(live.onGenerate).not.toHaveBeenCalled();
     expect(live.generator.cancel).not.toHaveBeenCalled();
     expect(live.onClearSeed).not.toHaveBeenCalled();
     expect(live.onOpenSettings).not.toHaveBeenCalled();
+    expect(live.dispatch).not.toHaveBeenCalled();
+    expect(live.imageStore.remove).not.toHaveBeenCalled();
+    expect(live.onUseSeed).not.toHaveBeenCalled();
     expect(sandbox.simulateGenerate).toHaveBeenCalledTimes(1);
     expect(sandbox.cancelGenerate).toHaveBeenCalledTimes(1);
     expect(sandbox.clearSeed).toHaveBeenCalledTimes(1);
+    expect(sandbox.dispatch).toHaveBeenCalledTimes(1);
+    expect(sandbox.removeImage).toHaveBeenCalledWith('tut-img-1');
+    expect(sandbox.applySeed).toHaveBeenCalledWith(123);
     expect(onTutorialOpenSettings).toHaveBeenCalledTimes(1);
 
     // 通常モードへ戻ると本番の状態と操作がそのまま復元される
@@ -337,5 +346,28 @@ describe('useWorkbenchSession', () => {
     expect(latest.dock.referenceControls.available).toBe(true);
     expect(latest.generation.onGenerate).toBe(live.onGenerate);
     expect(latest.generation.generator).toBe(live.generator);
+  });
+
+  it('sets referenceControls unavailable reason to local for sd-server live session', async () => {
+    const live = { ...makeLiveInput(), provider: 'sd-server' as const };
+    const sandbox = makeSandbox();
+    let latest!: WorkbenchSession;
+
+    function Harness() {
+      latest = useWorkbenchSession({
+        mode: 'live',
+        live,
+        tutorial: { sandbox, onOpenSettings: vi.fn() },
+        onCopy: vi.fn(),
+        notify: vi.fn(),
+        nsfwCheckEnabled: false,
+        nsfwModel: 'MobileNetV2',
+      });
+      return null;
+    }
+
+    await act(async () => root.render(<Harness />));
+    expect(latest.mode).toBe('live');
+    expect(latest.dock.referenceControls).toEqual({ available: false, reason: 'local' });
   });
 });
