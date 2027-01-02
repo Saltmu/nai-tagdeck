@@ -1,7 +1,17 @@
-import { unzipSync } from 'fflate';
 import { prefixFurryDataset } from './prompt';
 import type { ImageResult } from './generationProvider';
 import { validateToken } from './token';
+import { base64ToBytes } from './novelai/base64';
+import {
+  NovelAIError,
+  type NovelAIErrorOptions,
+  parseRetryAfter,
+  readErrorMessage,
+  sanitizeErrorMessage,
+  describeError,
+} from './novelai/errors';
+import { extractImages, sniffImageType } from './novelai/response';
+import { createRequestSignal, createTimeoutError, isTimeoutError } from './novelai/timeout';
 
 /**
  * NovelAI Diffusion V5 の生成リクエスト。公式 Web UI が送っている内容（2026-10-05 に取得）に合わせている。
@@ -307,101 +317,16 @@ export function buildGenerateRequest({
 
 // ---- 送信と応答の解釈 ----
 
-export interface NovelAIErrorOptions {
-  retryAfterSeconds?: number;
-  correlationId?: string;
-}
-
-export class NovelAIError extends Error {
-  readonly retryAfterSeconds?: number;
-  readonly correlationId?: string;
-
-  constructor(
-    readonly status: number,
-    message: string,
-    options?: NovelAIErrorOptions,
-  ) {
-    super(message);
-    this.name = 'NovelAIError';
-    this.retryAfterSeconds = options?.retryAfterSeconds;
-    this.correlationId = options?.correlationId;
-  }
-}
-
-export type { ImageResult };
-
-/** 先頭のバイト列から画像の種類を判定する。 */
-export function sniffImageType(bytes: Uint8Array): string | null {
-  const at = (i: number) => bytes[i] ?? -1;
-  if (at(0) === 0x89 && at(1) === 0x50 && at(2) === 0x4e && at(3) === 0x47) return 'image/png';
-  if (at(0) === 0xff && at(1) === 0xd8) return 'image/jpeg';
-  const ascii = (from: number, to: number) => String.fromCharCode(...bytes.subarray(from, to));
-  if (bytes.length >= 12 && ascii(0, 4) === 'RIFF' && ascii(8, 12) === 'WEBP') return 'image/webp';
-  return null;
-}
-
-function isZip(bytes: Uint8Array): boolean {
-  return bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 0x03 && bytes[3] === 0x04;
-}
-
-function base64ToBytes(b64: string, errorMessage = '応答の画像データを読み取れませんでした'): Uint8Array {
-  let bin: string;
-  try {
-    bin = atob(b64.replace(/^data:[^,]*,/, ''));
-  } catch {
-    throw new NovelAIError(0, errorMessage);
-  }
-  const out = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-  return out;
-}
-
-function toImage(bytes: Uint8Array, seed?: number): ImageResult | null {
-  const type = sniffImageType(bytes);
-  return type ? { blob: new Blob([bytes as BlobPart], { type }), seed } : null;
-}
-
-/** 応答は ZIP・JSON（base64）・画像そのもののどれでも受け付ける。 */
-export function extractImages(buffer: ArrayBuffer): ImageResult[] {
-  const bytes = new Uint8Array(buffer);
-  let images: Array<ImageResult | null>;
-
-  if (isZip(bytes)) {
-    let files: Record<string, Uint8Array>;
-    try {
-      files = unzipSync(bytes);
-    } catch {
-      throw new NovelAIError(0, '応答の ZIP データを展開できませんでした');
-    }
-    images = Object.keys(files)
-      .sort()
-      .map((name) => toImage(files[name]!));
-  } else if (sniffImageType(bytes)) {
-    images = [toImage(bytes)];
-  } else {
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(new TextDecoder().decode(bytes));
-    } catch {
-      throw new NovelAIError(0, '応答を読み取れませんでした');
-    }
-    const rawImages =
-      parsed && typeof parsed === 'object' && Array.isArray((parsed as { images?: unknown }).images)
-        ? (parsed as { images: unknown[] }).images
-        : [];
-    images = rawImages.map((img) => {
-      if (!img || typeof img !== 'object') return null;
-      const { image, seed } = img as { image?: unknown; seed?: unknown };
-      return typeof image === 'string'
-        ? toImage(base64ToBytes(image), typeof seed === 'number' ? seed : undefined)
-        : null;
-    });
-  }
-
-  const found = images.filter((i): i is ImageResult => i !== null);
-  if (found.length === 0) throw new NovelAIError(0, '応答に画像が含まれていませんでした');
-  return found;
-}
+export {
+  NovelAIError,
+  type NovelAIErrorOptions,
+  type ImageResult,
+  sniffImageType,
+  extractImages,
+  parseRetryAfter,
+  sanitizeErrorMessage,
+  describeError,
+};
 
 const CORRELATION_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
 
@@ -419,141 +344,6 @@ export function createCorrelationId(): string {
     out += CORRELATION_ALPHABET[bytes[i]! % CORRELATION_ALPHABET.length];
   }
   return out;
-}
-
-export function parseRetryAfter(value: string | null, now = Date.now()): number | undefined {
-  const trimmed = value?.trim();
-  if (!trimmed) return undefined;
-  if (/^\d+$/.test(trimmed)) return Number(trimmed);
-  const timestamp = Date.parse(trimmed);
-  if (!Number.isFinite(timestamp)) return undefined;
-  return Math.max(0, Math.ceil((timestamp - now) / 1000));
-}
-
-const BASE64_PREVIEW_LENGTH = 64;
-const MAX_ERROR_DETAIL_LENGTH = 300;
-const DATA_URL_BASE64_RE = /data:[^;\s,"']+?;base64,[A-Za-z0-9+/=_-]+/gi;
-const LONG_BASE64_RE = /(?<![A-Za-z0-9_-])[A-Za-z0-9+/]{65,}[A-Za-z0-9+/=]*/g;
-
-/**
- * エラー文に含まれる長い base64 / data URL 文字列を先頭 64 文字で打ち切り、全体長も上限に収める。
- */
-export function sanitizeErrorMessage(raw: string, maxLength = MAX_ERROR_DETAIL_LENGTH): string {
-  const trimmed = raw.trim();
-  if (!trimmed) return '';
-  const truncateMatch = (match: string) =>
-    match.length > BASE64_PREVIEW_LENGTH ? `${match.slice(0, BASE64_PREVIEW_LENGTH)}…` : match;
-  const redacted = trimmed
-    .replace(DATA_URL_BASE64_RE, truncateMatch)
-    .replace(LONG_BASE64_RE, truncateMatch);
-  return redacted.length > maxLength ? `${redacted.slice(0, maxLength)}…` : redacted;
-}
-
-function extractArrayMessages(items: unknown[]): string[] {
-  return items
-    .map((item) => {
-      if (typeof item === 'string') return item.trim();
-      if (item && typeof item === 'object') {
-        const record = item as { msg?: unknown; message?: unknown };
-        const msg = typeof record.msg === 'string' ? record.msg : typeof record.message === 'string' ? record.message : '';
-        return msg.trim();
-      }
-      return '';
-    })
-    .filter((msg) => msg.length > 0);
-}
-
-function extractErrorField(data: Record<string, unknown>): string | null {
-  for (const key of ['message', 'error', 'detail'] as const) {
-    const value = data[key];
-    if (typeof value === 'string' && value.trim()) return sanitizeErrorMessage(value);
-    if (Array.isArray(value)) {
-      const messages = extractArrayMessages(value);
-      if (messages.length > 0) return sanitizeErrorMessage(messages.join(', '));
-    }
-  }
-  const nestedError = data.error;
-  if (nestedError && typeof nestedError === 'object') {
-    const message = (nestedError as { message?: unknown }).message;
-    if (typeof message === 'string' && message.trim()) return sanitizeErrorMessage(message);
-  }
-  return null;
-}
-
-async function readErrorMessage(res: Response, signal?: AbortSignal): Promise<string> {
-  if (signal?.aborted) throw signal.reason ?? createTimeoutError();
-  let text: string;
-  try {
-    text = await res.text();
-  } catch (err) {
-    if (signal?.aborted) throw signal.reason ?? err;
-    if (isTimeoutError(err)) throw err;
-    return '';
-  }
-  try {
-    const data: unknown = JSON.parse(text);
-    if (data && typeof data === 'object' && !Array.isArray(data)) {
-      const extracted = extractErrorField(data as Record<string, unknown>);
-      if (extracted) return extracted;
-    }
-  } catch {
-    // JSON でなければ本文を使う
-  }
-  const trimmed = text.trim();
-  const contentType = res.headers?.get('content-type') ?? '';
-  if (contentType.includes('text/html') || trimmed.startsWith('<')) return '';
-  return sanitizeErrorMessage(trimmed);
-}
-
-function createTimeoutError(): Error {
-  if (typeof DOMException !== 'undefined') {
-    return new DOMException('The operation was aborted due to timeout', 'TimeoutError');
-  }
-  const err = new Error('The operation was aborted due to timeout');
-  err.name = 'TimeoutError';
-  return err;
-}
-
-function isTimeoutError(error: unknown): boolean {
-  return (
-    typeof error === 'object' &&
-    error !== null &&
-    'name' in error &&
-    (error as { name?: unknown }).name === 'TimeoutError'
-  );
-}
-
-function createRequestSignal(
-  userSignal: AbortSignal | undefined,
-  timeoutMs: number,
-): { signal: AbortSignal | undefined; cleanup: () => void } {
-  if (!(timeoutMs > 0)) return { signal: userSignal, cleanup: () => {} };
-
-  if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
-    const timeoutSignal = AbortSignal.timeout(timeoutMs);
-    if (!userSignal) return { signal: timeoutSignal, cleanup: () => {} };
-    if (typeof AbortSignal.any === 'function') {
-      return { signal: AbortSignal.any([userSignal, timeoutSignal]), cleanup: () => {} };
-    }
-  }
-
-  const controller = new AbortController();
-  const onUserAbort = () => controller.abort(userSignal?.reason);
-  if (userSignal) {
-    if (userSignal.aborted) {
-      controller.abort(userSignal.reason);
-      return { signal: controller.signal, cleanup: () => {} };
-    }
-    userSignal.addEventListener('abort', onUserAbort, { once: true });
-  }
-  const timer = setTimeout(() => controller.abort(createTimeoutError()), timeoutMs);
-  return {
-    signal: controller.signal,
-    cleanup: () => {
-      clearTimeout(timer);
-      userSignal?.removeEventListener('abort', onUserAbort);
-    },
-  };
 }
 
 function attachMultipartReferenceImages(form: FormData, body: GenerateRequest): GenerateRequest {
@@ -667,45 +457,6 @@ export async function requestImages(
   } finally {
     cleanup();
   }
-}
-
-/** 画面に出すエラー文。 */
-export function describeError(error: unknown): string {
-  if (isTimeoutError(error)) {
-    return '生成がタイムアウトしました。時間をおいてもう一度お試しください';
-  }
-  if (error instanceof NovelAIError) {
-    const cleanMessage = sanitizeErrorMessage(error.message);
-    const detail = cleanMessage ? `（${cleanMessage}）` : '';
-    const corr = error.correlationId ? ` [ID: ${error.correlationId}]` : '';
-    switch (error.status) {
-      case 0:
-        return cleanMessage;
-      case 400:
-        return `リクエストの内容が受け付けられませんでした${detail}`;
-      case 401:
-        return 'トークンが無効です。設定でトークンを確認してください';
-      case 402:
-        return `Anlas が足りないか、プランの範囲外です${detail}`;
-      case 403:
-        return `アクセスが拒否されました。アカウントやプランの状態、トークンの権限を確認してください${detail}`;
-      case 429:
-        return error.retryAfterSeconds && error.retryAfterSeconds > 0
-          ? `リクエストが多すぎるか、同時に生成できる数の上限です。${error.retryAfterSeconds}秒ほど待ってから、もう一度お試しください`
-          : '同時に生成できる数の上限です。前の生成が終わってから、もう一度押してください';
-      case 502:
-      case 503:
-      case 504:
-        return `NovelAI のサーバーが一時的に応答できません（${error.status}）。時間をおいてもう一度お試しください${detail}${corr}`;
-      default:
-        return error.status >= 500
-          ? `NovelAI 側でエラーが起きました（${error.status}）${detail}${corr}`
-          : `生成できませんでした（${error.status}）${detail}`;
-    }
-  }
-  if (error instanceof TypeError) return 'NovelAI に接続できませんでした。通信状態を確認してください';
-  if (error instanceof SyntaxError) return '応答を読み取れませんでした';
-  return `生成できませんでした: ${sanitizeErrorMessage(String(error))}`;
 }
 
 // ---- Anlas 残高（GET /user/subscription） ----
