@@ -2,6 +2,7 @@ import { type ComponentProps, useMemo } from 'react';
 import type { HistoryControls } from '../components/HistoryControls';
 import type { PromptSource } from '../components/PromptImportDialog';
 import { resolveSize, type GenerationSettings } from '../lib/generation';
+import { getGenerationCapabilities } from '../lib/generationCapabilities';
 import type { LocalPromptResult } from '../lib/localPrompt';
 import {
   buildCategoryPrompt,
@@ -279,9 +280,9 @@ export function useWorkbenchSession({
   );
 
   const liveSession = useMemo<WorkbenchSession>(() => {
-    const isLocal = live.provider === 'sd-server';
-    const activeRefs = isLocal ? [] : live.referenceImage.activeItems;
-    const activeInpaint = isLocal ? null : live.inpaint.activeSession;
+    const capabilities = getGenerationCapabilities(live.provider);
+    const activeRefs = capabilities.supportsPreciseReference ? live.referenceImage.activeItems : [];
+    const activeInpaint = capabilities.supportsInpaint ? live.inpaint.activeSession : null;
     const canvasSize = resolveSize(live.generation, live.provider);
     const pendingSize = activeInpaint
       ? { width: activeInpaint.width, height: activeInpaint.height }
@@ -323,8 +324,8 @@ export function useWorkbenchSession({
         onTogglePin: live.imageStore.togglePinned,
         onPickPng: live.onPickPng,
         onReadPng: live.onReadPng,
-        onUseAsReference: isLocal ? undefined : live.onUseAsReference,
-        onInpaint: isLocal ? undefined : live.onStartInpaintFromImage,
+        onUseAsReference: capabilities.supportsPreciseReference ? live.onUseAsReference : undefined,
+        onInpaint: capabilities.supportsInpaint ? live.onStartInpaintFromImage : undefined,
         onOpenDisclaimer: live.onOpenDisclaimer,
         nsfwCheckEnabled,
         nsfwModel,
@@ -350,18 +351,18 @@ export function useWorkbenchSession({
         token: live.token,
         blocker: live.blocker,
         onGenerate: live.onGenerate,
-        anlas: isLocal ? undefined : live.anlas,
+        anlas: capabilities.supportsAnlas ? live.anlas : undefined,
         provider: live.provider,
         localModel: live.localModel,
         sdServerUrl: live.sdServerUrl,
         onOpenSettings: live.onOpenSettings,
         referenceCount: activeRefs.length,
         activeReferences: activeRefs,
-        onDisableReference: isLocal ? undefined : live.referenceImage.disableAll,
-        onOpenReferenceTab: isLocal ? undefined : live.onOpenReferenceTab,
+        onDisableReference: capabilities.supportsPreciseReference ? live.referenceImage.disableAll : undefined,
+        onOpenReferenceTab: capabilities.supportsPreciseReference ? live.onOpenReferenceTab : undefined,
         inpaintSession: activeInpaint,
-        onResumeInpaint: isLocal ? undefined : live.onResumeInpaint,
-        onDisableInpaint: isLocal ? undefined : live.onDisableInpaint,
+        onResumeInpaint: capabilities.supportsInpaint ? live.onResumeInpaint : undefined,
+        onDisableInpaint: capabilities.supportsInpaint ? live.onDisableInpaint : undefined,
       },
       dock: {
         referenceActive: activeRefs.length > 0,
@@ -369,17 +370,18 @@ export function useWorkbenchSession({
         history: live.history,
         error: live.generator.error,
         onDismissError: live.generator.dismissError,
-        referenceControls: isLocal
-          ? LOCAL_UNAVAILABLE_REFERENCE_CONTROLS
-          : {
-              available: true,
-              reference: live.referenceImage,
-              inpaint: live.inpaint,
-              onStartInpaintFile: live.onStartInpaintFromFile,
-              onResumeInpaint: live.onResumeInpaint,
-              onToggleInpaintEnabled: live.onToggleInpaintEnabled,
-              onDiscardInpaint: live.onDiscardInpaint,
-            },
+        referenceControls:
+          !capabilities.supportsPreciseReference && !capabilities.supportsInpaint
+            ? LOCAL_UNAVAILABLE_REFERENCE_CONTROLS
+            : {
+                available: true,
+                reference: live.referenceImage,
+                inpaint: live.inpaint,
+                onStartInpaintFile: live.onStartInpaintFromFile,
+                onResumeInpaint: live.onResumeInpaint,
+                onToggleInpaintEnabled: live.onToggleInpaintEnabled,
+                onDiscardInpaint: live.onDiscardInpaint,
+              },
       },
     };
   }, [live, notify, nsfwCheckEnabled, nsfwModel, onCopy, prompts]);

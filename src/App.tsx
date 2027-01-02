@@ -25,6 +25,7 @@ import { useReferenceImage } from './hooks/useReferenceImage';
 import { usePresets } from './hooks/usePresets';
 import { useBackupTransfer } from './hooks/useBackupTransfer';
 import { useGenerationControls } from './hooks/useGenerationControls';
+import { useGenerationProvider } from './hooks/useGenerationProvider';
 import { useLatestImageNotice } from './hooks/useLatestImageNotice';
 import { useFirstRun } from './hooks/useFirstRun';
 import { useTutorialOverlay } from './hooks/useTutorialOverlay';
@@ -35,8 +36,6 @@ import { isEmptyWorkspace } from './lib/presets';
 import { isDefaultSettings } from './lib/settings';
 import { isDefaultGeneration, normalizeGeneration } from './lib/generation';
 import { buildLocalPromptFromWorkspace } from './lib/localPrompt';
-import { novelaiGenerationProvider } from './lib/novelaiProvider';
-import { createSdServerGenerationProvider } from './lib/sdServerProvider';
 import { SwUpdateNotice } from './components/SwUpdateNotice';
 import { TabSyncNotice } from './components/TabSyncNotice';
 import { useTabSync } from './hooks/useTabSync';
@@ -100,7 +99,7 @@ export default function App({ onResetAll }: { onResetAll: () => void }) {
   const dictionary = useDictionary(tabSync.bridge);
   const { workspace, dispatch: rawDispatch, loaded, migrationHeld, persistence } = useWorkspace(tabSync.bridge);
   const [settings, updateSettings, settingsPersistence] = useSettings(loaded && !migrationHeld, tabSync.bridge);
-  const isLocalProvider = settings.generationProvider === 'sd-server';
+  const { activeProvider, capabilities } = useGenerationProvider(settings);
   const [generation, updateGeneration, generationPersistence] = useGenerationSettings(
     tabSync.bridge,
     settings.generationProvider,
@@ -109,8 +108,8 @@ export default function App({ onResetAll }: { onResetAll: () => void }) {
     () => normalizeGeneration(generation, settings.generationProvider),
     [generation, settings.generationProvider],
   );
-  // Anlas 残高は NovelAI 選択時のみ取得する。設定読み込み完了前・ローカル選択時は通信しない。
-  const anlas = useAnlas(settingsPersistence.loaded && !isLocalProvider ? token.token : null);
+  // Anlas 残高は対応プロバイダ選択時のみ取得する。設定読み込み完了前・非対応時は通信しない。
+  const anlas = useAnlas(settingsPersistence.loaded && capabilities.supportsAnlas ? token.token : null);
   // 設定の読み込みが終わってからテーマを反映する。読み込み前に既定値で上書きすると、
   // theme-init.js が設定した data-theme がちらついて消えてしまう。
   // バックアップ復元・他タブ同期で settings.theme が変わったときもここで追従する。
@@ -132,20 +131,10 @@ export default function App({ onResetAll }: { onResetAll: () => void }) {
   const imageStore = useImages({ onEvict });
   const referenceImage = useReferenceImage();
   const inpaint = useInpaintSession();
-  const activeProvider = useMemo(
-    () =>
-      isLocalProvider
-        ? createSdServerGenerationProvider({
-            baseUrl: settings.sdServerUrl,
-            model: settings.localModel,
-          })
-        : novelaiGenerationProvider,
-    [isLocalProvider, settings.sdServerUrl, settings.localModel],
-  );
   const generator = useGenerator(
     imageStore.add,
     () => {
-      if (!isLocalProvider) anlas.refresh();
+      if (capabilities.supportsAnlas) anlas.refresh();
     },
     activeProvider,
   );
@@ -347,8 +336,9 @@ export default function App({ onResetAll }: { onResetAll: () => void }) {
     localPrompt,
     settings,
     generation: effectiveGeneration,
-    activeReferences: isLocalProvider || inpaint.activeSession ? [] : referenceImage.activeItems,
-    activeInpaint: isLocalProvider ? null : inpaint.activeSession,
+    activeReferences:
+      !capabilities.supportsPreciseReference || inpaint.activeSession ? [] : referenceImage.activeItems,
+    activeInpaint: capabilities.supportsInpaint ? inpaint.activeSession : null,
     show,
     onOpenSettings: openSettings,
     // チュートリアル中は練習用サンドボックスだけを操作させる。実生成の
@@ -438,7 +428,7 @@ export default function App({ onResetAll }: { onResetAll: () => void }) {
       sdServerUrl: settings.sdServerUrl,
       localPrompt,
       token,
-      anlas: isLocalProvider ? undefined : anlas,
+      anlas: capabilities.supportsAnlas ? anlas : undefined,
       generator,
       blocker,
       onGenerate: startGenerate,
@@ -480,7 +470,7 @@ export default function App({ onResetAll }: { onResetAll: () => void }) {
       settings.sdServerUrl,
       localPrompt,
       token,
-      isLocalProvider,
+      capabilities.supportsAnlas,
       anlas,
       generator,
       blocker,
@@ -564,7 +554,7 @@ export default function App({ onResetAll }: { onResetAll: () => void }) {
         </nav>
         <div className="header-actions" data-occludes>
           <SeedLock seed={activeGeneration.seed} onClearSeed={workbenchSession.generation.onClearSeed} />
-          {!isLocalProvider && <AnlasBalance anlas={anlas} />}
+          {capabilities.supportsAnlas && <AnlasBalance anlas={anlas} />}
           <button
             type="button"
             className="tab tab-settings"
@@ -628,7 +618,7 @@ export default function App({ onResetAll }: { onResetAll: () => void }) {
             <Suspense fallback={<ScreenLoadingFallback />}>
               <SettingsView
                 token={activeToken}
-                anlas={tutorialActive || isLocalProvider ? undefined : anlas}
+                anlas={tutorialActive || !capabilities.supportsAnlas ? undefined : anlas}
                 notify={show}
                 theme={settings.theme}
                 onThemeChange={tutorialActive ? noop : handleThemeChange}
