@@ -1,6 +1,6 @@
 # nai-tagdeck 開発ガイド
 
-NovelAI Diffusion V5 向けのタグ編集・画像生成アプリ。React / TypeScript / Vite で構成し、ビルド成果物を静的配信する。概要とローカルでの起動は [README.md](README.md)、操作詳細は [docs/guide.md](docs/guide.md)、公開手順は [docs/deploy.md](docs/deploy.md) を参照する。
+NovelAI Diffusion V5 とローカル生成（`stable-diffusion.cpp` / `sd-server`）に対応したタグ編集・画像生成アプリ。React / TypeScript / Vite で構成し、ビルド成果物を静的配信する。概要とローカルでの起動は [README.md](README.md)、操作詳細は [docs/guide.md](docs/guide.md)、公開手順は [docs/deploy.md](docs/deploy.md) を参照する。
 
 コード変更を伴う実装・修正依頼では、[issue-implementation スキル](.agents/skills/issue-implementation/SKILL.md) に従う。
 
@@ -13,7 +13,7 @@ NovelAI Diffusion V5 向けのタグ編集・画像生成アプリ。React / Typ
 | 編集状態とプロンプトの組み立て | [workspace.ts](src/lib/workspace.ts)、[prompt.ts](src/lib/prompt.ts)、[categories.ts](src/lib/categories.ts) |
 | 辞書・候補・入出力 | [useDictionary.ts](src/hooks/useDictionary.ts)、[suggest.ts](src/lib/suggest.ts)、[io.ts](src/lib/io.ts)、[sampleDictionary.ts](src/lib/sampleDictionary.ts) |
 | 保存・復元と移行 | [db.ts](src/lib/db.ts)、[usePersistence.ts](src/hooks/usePersistence.ts)、[backup.ts](src/lib/backup.ts)、[presets.ts](src/lib/presets.ts) |
-| 画像生成と履歴 | [generation.ts](src/lib/generation.ts)、[novelai.ts](src/lib/novelai.ts)、[useGenerator.ts](src/hooks/useGenerator.ts)、[useImages.ts](src/hooks/useImages.ts) |
+| 画像生成と履歴 | [generation.ts](src/lib/generation.ts)、[novelai.ts](src/lib/novelai.ts)、[sdServer.ts](src/lib/sdServer.ts)、[localPrompt.ts](src/lib/localPrompt.ts)、[useGenerator.ts](src/hooks/useGenerator.ts)、[useImages.ts](src/hooks/useImages.ts) |
 | 本番ビルド・PWA | [vite.config.ts](vite.config.ts)、[src/sw-template.js](src/sw-template.js)、[public/manifest.webmanifest](public/manifest.webmanifest) |
 
 ## 変更時に守る動作
