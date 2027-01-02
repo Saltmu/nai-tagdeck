@@ -135,8 +135,8 @@ function clamp(n: unknown, min: number, max: number, fallback: number): number {
 }
 
 export function normalizeSteps(n: unknown, provider: GenerationProviderId = 'novelai'): number {
-  const max = provider === 'sd-server' ? SD_SERVER_LIMITS.maxSteps : STEPS_MAX;
-  return Math.round(clamp(n, STEPS_MIN, max, DEFAULT_GENERATION.steps));
+  const { maxSteps } = getGenerationRules(provider);
+  return Math.round(clamp(n, STEPS_MIN, maxSteps, DEFAULT_GENERATION.steps));
 }
 
 export function normalizeScale(n: unknown): number {
@@ -161,8 +161,16 @@ interface SizeLimits {
   readonly sizeStep: number;
 }
 
+interface GenerationRules {
+  readonly limits: SizeLimits;
+  readonly maxSteps: number;
+  readonly samplers: readonly string[];
+  readonly schedules: readonly string[];
+  readonly fitSize: (width: unknown, height: unknown) => { width: number; height: number };
+}
+
 function limitsFor(provider: GenerationProviderId): SizeLimits {
-  return provider === 'sd-server' ? SD_SERVER_LIMITS : FREE_LIMITS;
+  return getGenerationRules(provider).limits;
 }
 
 function roundStep(n: number, step: number): number {
@@ -234,6 +242,29 @@ export function fitLocalSize(width: unknown, height: unknown): { width: number; 
   });
 }
 
+const NOVELAI_ALLOWED_SAMPLERS: readonly string[] = SAMPLERS.map((s) => s.value);
+
+const GENERATION_RULES: Record<GenerationProviderId, GenerationRules> = {
+  novelai: {
+    limits: FREE_LIMITS,
+    maxSteps: STEPS_MAX,
+    samplers: NOVELAI_ALLOWED_SAMPLERS,
+    schedules: NOISE_SCHEDULES,
+    fitSize: fitFreeSize,
+  },
+  'sd-server': {
+    limits: SD_SERVER_LIMITS,
+    maxSteps: SD_SERVER_LIMITS.maxSteps,
+    samplers: LOCAL_ALLOWED_SAMPLERS,
+    schedules: LOCAL_ALLOWED_SCHEDULERS,
+    fitSize: fitLocalSize,
+  },
+};
+
+function getGenerationRules(provider: GenerationProviderId): GenerationRules {
+  return GENERATION_RULES[provider];
+}
+
 /**
  * UI で片辺を編集したときに使う。編集した辺を優先して 64 の倍数へ丸め・クランプし、
  * プロバイダの上限を超える場合のみもう一方の辺を自動調整する。
@@ -284,9 +315,7 @@ export function resolveSize(
   provider: GenerationProviderId = 'novelai',
 ): { width: number; height: number } {
   if (g.size === 'custom') {
-    return provider === 'sd-server'
-      ? fitLocalSize(g.customWidth, g.customHeight)
-      : fitFreeSize(g.customWidth, g.customHeight);
+    return getGenerationRules(provider).fitSize(g.customWidth, g.customHeight);
   }
   const preset = SIZE_PRESETS.find((s) => s.key === g.size) ?? SIZE_PRESETS[0]!;
   return { width: preset.width, height: preset.height };
@@ -325,27 +354,24 @@ export function normalizeGeneration(
   const pick = <T extends string>(v: unknown, allowed: readonly T[], fallback: T): T =>
     allowed.includes(v as T) ? (v as T) : fallback;
   const size = pick(r.size, [...SIZE_PRESETS.map((s) => s.key), 'custom' as const], DEFAULT_GENERATION.size);
+  const rules = getGenerationRules(provider);
   const rawSampler =
     provider === 'novelai' && typeof r.sampler === 'string'
       ? (SD_SERVER_TO_APP_SAMPLER[r.sampler as SdServerSampler] ?? r.sampler)
       : r.sampler;
-  const allowedSamplers = provider === 'sd-server' ? LOCAL_ALLOWED_SAMPLERS : SAMPLERS.map((s) => s.value);
-  const allowedSchedules = provider === 'sd-server' ? LOCAL_ALLOWED_SCHEDULERS : NOISE_SCHEDULES;
   const base: GenerationSettings = {
     mode: pick(r.mode, GENERATION_MODES.map((m) => m.value), DEFAULT_GENERATION.mode),
     size,
     steps: normalizeSteps(r.steps, provider),
     scale: normalizeScale(r.scale),
-    sampler: pick(rawSampler, allowedSamplers, DEFAULT_GENERATION.sampler),
-    noiseSchedule: pick(r.noiseSchedule, allowedSchedules, DEFAULT_GENERATION.noiseSchedule),
+    sampler: pick(rawSampler, rules.samplers, DEFAULT_GENERATION.sampler),
+    noiseSchedule: pick(r.noiseSchedule, rules.schedules, DEFAULT_GENERATION.noiseSchedule),
     seed: normalizeSeed(r.seed),
     cfgRescale: normalizeCfgRescale(r.cfgRescale),
     dynamicThresholding: r.dynamicThresholding === true,
   };
   if (size === 'custom') {
-    const fitted = provider === 'sd-server'
-      ? fitLocalSize(r.customWidth, r.customHeight)
-      : fitFreeSize(r.customWidth, r.customHeight);
+    const fitted = rules.fitSize(r.customWidth, r.customHeight);
     base.customWidth = fitted.width;
     base.customHeight = fitted.height;
   }
