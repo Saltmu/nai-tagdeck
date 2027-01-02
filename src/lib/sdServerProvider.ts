@@ -11,6 +11,7 @@ import { randomSeed } from './novelai';
 import {
   buildSdServerImgGenRequest,
   describeSdServerError,
+  mapSdServerSamplerToApp,
   requestSdServerImages,
   type SdServerRequestOptions,
 } from './sdServer';
@@ -83,7 +84,7 @@ export function createSdServerGenerationProvider(config: SdServerProviderConfig 
         mode: input.settings.mode,
         steps: body.sample_params.sample_steps,
         scale: body.sample_params.guidance.txt_cfg,
-        sampler: body.sample_params.sample_method,
+        sampler: mapSdServerSamplerToApp(body.sample_params.sample_method),
         noiseSchedule: body.sample_params.scheduler,
         cfgRescale: 0,
         dynamicThresholding: false,

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_GENERATION, SEED_MAX } from '../src/lib/generation';
 import { localPromptToNovelAI } from '../src/lib/localPrompt';
 import { parseTagList } from '../src/lib/prompt';
+import { promptImportFromGeneratedImage } from '../src/lib/promptImport';
 import {
   buildSdServerImgGenRequest,
   describeSdServerError,
@@ -235,12 +236,35 @@ describe('createSdServerGenerationProvider', () => {
         mode: 'furry',
         steps: 32,
         scale: 5.5,
-        sampler: 'euler_a',
+        sampler: 'k_euler_ancestral',
         noiseSchedule: 'karras',
         cfgRescale: 0,
         dynamicThresholding: false,
       },
     });
+    // 履歴取り込み時にサンプラー・重みが欠落せず復元できることも確認
+    const imported = promptImportFromGeneratedImage(
+      {
+        id: 'img-1',
+        url: 'blob:img-1',
+        blob: out.images[0]!.blob,
+        seed: out.images[0]!.seed ?? out.metadata.seed,
+        width: out.metadata.width,
+        height: out.metadata.height,
+        prompt: out.metadata.prompt,
+        characterPrompts: [],
+        negativePrompt: out.metadata.negativePrompt,
+        characterDetails: out.metadata.characterDetails,
+        params: out.metadata.params,
+        createdAt: Date.now(),
+        downloaded: false,
+        pinned: false,
+      },
+      [],
+    );
+    expect(imported.generation.values.sampler).toBe('k_euler_ancestral');
+    expect(imported.generation.values.noiseSchedule).toBe('karras');
+    expect(imported.characters).toHaveLength(0);
   });
 
   it('応答に seed が含まれない場合でも ImageResult.seed=undefined として返し、metadata.seed を保持する', async () => {

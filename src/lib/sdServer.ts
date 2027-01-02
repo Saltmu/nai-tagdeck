@@ -100,6 +100,14 @@ const NOVELAI_TO_SD_SERVER_SAMPLER: Readonly<Record<string, SdServerSampler>> = 
   k_dpmpp_sde: 'dpm++2m_sde',
 };
 
+const SD_SERVER_TO_APP_SAMPLER: Readonly<Partial<Record<SdServerSampler, string>>> = {
+  euler_a: 'k_euler_ancestral',
+  euler: 'k_euler',
+  'dpm++2s_a': 'k_dpmpp_2s_ancestral',
+  'dpm++2m_sde': 'k_dpmpp_2m_sde',
+  'dpm++2m': 'k_dpmpp_2m',
+};
+
 const NOVELAI_TO_SD_SERVER_SCHEDULER: Readonly<Record<string, SdServerScheduler>> = {
   karras: 'karras',
   exponential: 'exponential',
@@ -194,6 +202,11 @@ export function mapSamplerToSdServer(sampler: string, model: LocalPromptModel = 
   if (mapped) return mapped;
   if (SD_SERVER_SAMPLER_SET.has(trimmed)) return trimmed as SdServerSampler;
   return model === 'anima' ? 'euler' : 'euler_a';
+}
+
+/** `sd-server` のサンプラー名をアプリ履歴・取り込み互換のサンプラー名へ戻す（非対応のネイティブ名はそのまま保持）。 */
+export function mapSdServerSamplerToApp(sampler: SdServerSampler): string {
+  return SD_SERVER_TO_APP_SAMPLER[sampler] ?? sampler;
 }
 
 /** NovelAI ノイズスケジュール名または sd-server ネイティブ名を `scheduler` へ変換する。 */
