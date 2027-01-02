@@ -27,12 +27,14 @@ describe('useUndoIntegration', () => {
     let latest!: ReturnType<typeof useUndoIntegration>;
     let setSettingsState!: (s: Settings) => void;
     let setGenerationState!: (g: GenerationSettings) => void;
+    let setActivePresetState!: (id: string | null) => void;
     let currentPreset: string | null = 'preset-1';
 
     function Harness() {
       const [workspace, rawDispatch] = useReducer(workspaceReducer, undefined, emptyWorkspace);
       const [activeId, setActiveId] = useState<string | null>('preset-1');
       currentPreset = activeId;
+      setActivePresetState = setActiveId;
       const settingsRef = useRef<Settings>({
         ...DEFAULT_SETTINGS,
         characterNegativePrompt: '',
@@ -71,13 +73,15 @@ describe('useUndoIntegration', () => {
     expect(updateSettings).toHaveBeenCalledWith({ characterNegativePrompt: 'changed' });
     expect(updateGeneration).toHaveBeenCalledWith({ steps: 30 });
 
-    // Switch provider after the edit; undo must restore negative='' and generation without touching provider
+    // Switch provider and active preset after the edit; undo must restore negative='', generation, and preset-1 without touching provider
     setSettingsState({
       ...DEFAULT_SETTINGS,
       characterNegativePrompt: 'changed',
       generationProvider: 'sd-server',
     });
     setGenerationState({ ...DEFAULT_GENERATION, steps: 30 });
+    await act(async () => setActivePresetState('preset-2'));
+    expect(currentPreset).toBe('preset-2');
     updateSettings.mockClear();
     updateGeneration.mockClear();
 
@@ -88,13 +92,14 @@ describe('useUndoIntegration', () => {
     expect(updateGeneration).toHaveBeenCalledWith({ steps: 20 });
     expect(currentPreset).toBe('preset-1');
 
-    // Redo reapplies extras without writing provider
+    // Redo reapplies extras and restores preset-2 without writing provider
     updateSettings.mockClear();
     updateGeneration.mockClear();
     await act(async () => latest.tagUndo.redo());
     expect(updateSettings).toHaveBeenCalledWith({ characterNegativePrompt: 'changed' });
     expect(updateSettings.mock.calls[0]?.[0]).not.toHaveProperty('generationProvider');
     expect(updateGeneration).toHaveBeenCalledWith({ steps: 30 });
+    expect(currentPreset).toBe('preset-2');
   });
 
   it('does not update settings when characterNegativePrompt extra is undefined and clears history synchronously on replaceWithoutHistory', async () => {
@@ -130,7 +135,9 @@ describe('useUndoIntegration', () => {
       );
     });
     expect(updateSettings).not.toHaveBeenCalled();
+    expect(updateGeneration).toHaveBeenCalledTimes(1);
     expect(latest.tagUndo.canUndo).toBe(true);
+    updateGeneration.mockClear();
 
     // Immediately replace without history, then dispatch Ctrl+Z before any rerender
     await act(async () => {
@@ -138,6 +145,8 @@ describe('useUndoIntegration', () => {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, cancelable: true }));
     });
     expect(latest.tagUndo.canUndo).toBe(false);
+    expect(latest.tagUndo.canRedo).toBe(false);
+    expect(updateGeneration).not.toHaveBeenCalled();
 
     // When disabled=true, Ctrl+Z is suppressed
     await act(async () => root.render(<Harness disabled />));
