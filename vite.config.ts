@@ -2,19 +2,20 @@
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
-import { defineConfig, type Plugin } from 'vite';
+import { defineConfig, type Plugin, type ProxyOptions } from 'vite';
 import { configDefaults } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 
 // 本番ビルドだけに CSP を埋め込む（開発サーバーは HMR 用のインラインスクリプトを使うため）。
 // 生成画像は blob: URL なので img-src に data: は要らない。
+// connect-src は NovelAI API とローカル sd-server（ループバック限定）のみ許可する。
 // frame-ancestors は meta では無視される。HTTP ヘッダー側は deploy/htaccess.example に書く。
 export const CSP_DIRECTIVES = [
   "default-src 'self'",
   "script-src 'self'",
   "style-src 'self'",
   "img-src 'self' blob:",
-  "connect-src 'self' https://image.novelai.net",
+  "connect-src 'self' https://image.novelai.net http://127.0.0.1:* http://localhost:* https://127.0.0.1:* https://localhost:*",
   "object-src 'none'",
   "base-uri 'none'",
   "form-action 'none'",
@@ -22,6 +23,33 @@ export const CSP_DIRECTIVES = [
 
 export const CSP_META = CSP_DIRECTIVES.join('; ');
 export const CSP_HEADER = `${CSP_META}; frame-ancestors 'none'`;
+
+export function isLoopbackAddress(address: string | undefined): boolean {
+  return address === '127.0.0.1' || address === '::1' || address === '::ffff:127.0.0.1';
+}
+
+/**
+ * 開発サーバー経由で /sdcpp/* をローカル sd-server へ中継する任意プロキシ。
+ * 既定では無効（`SD_SERVER_PROXY=1` 指定時のみ有効）。
+ * `sd-server` の `server_access.cpp` は Origin と Host の一致を検証するため
+ * `changeOrigin: false` で Host を保持しつつ、ループバック以外からのアクセスを 403 で遮断する。
+ */
+export function createSdServerProxy(enabled = process.env.SD_SERVER_PROXY === '1'): Record<string, ProxyOptions> | undefined {
+  if (!enabled) return undefined;
+  return {
+    '/sdcpp': {
+      target: 'http://127.0.0.1:8368',
+      changeOrigin: false,
+      bypass(req, res) {
+        if (isLoopbackAddress(req.socket?.remoteAddress)) return undefined;
+        if (!res) return false;
+        res.statusCode = 403;
+        res.end('Forbidden: sd-server proxy is restricted to loopback clients');
+        return req.url ?? '/';
+      },
+    },
+  };
+}
 
 function cspPlugin(): Plugin {
   return {
@@ -151,6 +179,13 @@ export default defineConfig({
   // レンタルサーバーのサブディレクトリにも置けるよう相対パスで出力する
   base: './',
   plugins: [react(), cspPlugin(), swPlugin()],
+  server: {
+    proxy: createSdServerProxy(),
+  },
+  // preview サーバーへ開発用プロキシを継承させない。
+  preview: {
+    proxy: {},
+  },
   build: {
     sourcemap: false,
     rollupOptions: {

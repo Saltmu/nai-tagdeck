@@ -3,7 +3,15 @@ import { resolve } from 'node:path';
 import vm from 'node:vm';
 import { build as viteBuild, type Plugin } from 'vite';
 import { describe, expect, it, vi } from 'vitest';
-import { buildSwAsset, CSP_HEADER, CSP_META, isPrecacheExcludedChunk, type SwBuildInput } from '../vite.config';
+import viteConfig, {
+  buildSwAsset,
+  createSdServerProxy,
+  CSP_HEADER,
+  CSP_META,
+  isLoopbackAddress,
+  isPrecacheExcludedChunk,
+  type SwBuildInput,
+} from '../vite.config';
 
 const template = readFileSync(resolve('src/sw-template.js'), 'utf-8');
 const PAGE_HTML = '<!doctype html><script src="./assets/index-aaaa1111.js"></script><title>v1</title>';
@@ -261,6 +269,65 @@ describe('Vite build swPlugin integration', () => {
 });
 
 describe('security headers', () => {
+  it('limits connect-src to NovelAI and loopback sd-server endpoints', () => {
+    expect(CSP_META).toContain(
+      "connect-src 'self' https://image.novelai.net http://127.0.0.1:* http://localhost:* https://127.0.0.1:* https://localhost:*",
+    );
+    const connectSrc = CSP_META.split('; ')
+      .find((directive) => directive.startsWith('connect-src '))
+      ?.split(' ')
+      .slice(1);
+    expect(connectSrc).toEqual([
+      "'self'",
+      'https://image.novelai.net',
+      'http://127.0.0.1:*',
+      'http://localhost:*',
+      'https://127.0.0.1:*',
+      'https://localhost:*',
+    ]);
+    expect(createSdServerProxy(false)).toBeUndefined();
+    expect(viteConfig.preview?.proxy).toEqual({});
+
+    const proxy = createSdServerProxy(true);
+    expect(proxy).toMatchObject({
+      '/sdcpp': {
+        target: 'http://127.0.0.1:8368',
+        changeOrigin: false,
+      },
+    });
+    expect(isLoopbackAddress('127.0.0.1')).toBe(true);
+    expect(isLoopbackAddress('::1')).toBe(true);
+    expect(isLoopbackAddress('::ffff:127.0.0.1')).toBe(true);
+    expect(isLoopbackAddress('192.168.1.10')).toBe(false);
+    expect(isLoopbackAddress(undefined)).toBe(false);
+
+    const bypass = proxy!['/sdcpp']!.bypass!;
+    expect(
+      bypass(
+        { url: '/sdcpp/v1/capabilities', socket: { remoteAddress: '127.0.0.1' } } as never,
+        undefined,
+        proxy!['/sdcpp']!,
+      ),
+    ).toBeUndefined();
+    const res = { statusCode: 200, end: vi.fn(), writableEnded: false };
+    expect(
+      bypass(
+        { url: '/sdcpp/v1/img_gen', socket: { remoteAddress: '192.168.1.10' } } as never,
+        res as never,
+        proxy!['/sdcpp']!,
+      ),
+    ).toBe('/sdcpp/v1/img_gen');
+    expect(res.statusCode).toBe(403);
+    expect(res.end).toHaveBeenCalledTimes(1);
+    expect(
+      bypass(
+        { url: '/sdcpp/v1/img_gen', socket: { remoteAddress: '192.168.1.10' } } as never,
+        undefined,
+        proxy!['/sdcpp']!,
+      ),
+    ).toBe(false);
+  });
+
   it('keeps data: out of img-src and sends frame-ancestors only on the HTTP header', () => {
     expect(CSP_META).toContain("img-src 'self' blob:");
     expect(CSP_META).not.toContain('data:');
