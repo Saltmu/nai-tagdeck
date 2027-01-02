@@ -8,13 +8,14 @@ import react from '@vitejs/plugin-react';
 
 // 本番ビルドだけに CSP を埋め込む（開発サーバーは HMR 用のインラインスクリプトを使うため）。
 // 生成画像は blob: URL なので img-src に data: は要らない。
+// connect-src は NovelAI API とローカル sd-server（ループバック限定）のみ許可する。
 // frame-ancestors は meta では無視される。HTTP ヘッダー側は deploy/htaccess.example に書く。
 export const CSP_DIRECTIVES = [
   "default-src 'self'",
   "script-src 'self'",
   "style-src 'self'",
   "img-src 'self' blob:",
-  "connect-src 'self' https://image.novelai.net",
+  "connect-src 'self' https://image.novelai.net http://127.0.0.1:* http://localhost:* https://127.0.0.1:* https://localhost:*",
   "object-src 'none'",
   "base-uri 'none'",
   "form-action 'none'",
@@ -151,6 +152,17 @@ export default defineConfig({
   // レンタルサーバーのサブディレクトリにも置けるよう相対パスで出力する
   base: './',
   plugins: [react(), cspPlugin(), swPlugin()],
+  server: {
+    // 開発サーバー経由で /sdcpp/* をローカル sd-server へ中継する任意オプション。
+    // sd-server の server_access.cpp は Origin と Host の一致を検証するため、
+    // changeOrigin: false で Host ヘッダーを保持する（docs/sd-server-api.md 参照）。
+    proxy: {
+      '/sdcpp': {
+        target: 'http://127.0.0.1:8368',
+        changeOrigin: false,
+      },
+    },
+  },
   build: {
     sourcemap: false,
     rollupOptions: {

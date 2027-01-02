@@ -53,7 +53,7 @@ Windows の WinSCP 版（`npm run deploy`）は Linux では使えません。Li
 
 ## 配信設定と検索エンジン向けの設定
 
-- **CSP とキャッシュ制御**: ビルド時に `index.html` へ CSP が入り、通信先を配信元と `image.novelai.net` に制限します（画像は `blob:` のみ許可）。`frame-ancestors 'none'` は meta タグでは効かないため、[Apache の設定例](../deploy/htaccess.example) の HTTP ヘッダーに含めています。キャッシュ制御も同じ設定例を参照してください。
+- **CSP とキャッシュ制御**: ビルド時に `index.html` へ CSP が入り、通信先（`connect-src`）を配信元・`https://image.novelai.net`・ループバック（`http://127.0.0.1:*` / `http://localhost:*` / `https://127.0.0.1:*` / `https://localhost:*`）に制限します（画像は `blob:` のみ許可）。`frame-ancestors 'none'` は meta タグでは効かないため、[Apache の設定例](../deploy/htaccess.example) の HTTP ヘッダーに含めています。ローカル `sd-server` 利用時の CORS・HTTPS 制約は [操作ガイド](guide.md#ローカル画像生成sd-server) を参照してください。キャッシュ制御も同じ設定例を参照してください。
 - **Service Worker とアイコン**: 変更後のページを取得できるよう、Service Worker はページ本体の取得をサーバーから試み、通信に失敗したときのみ `sw.js` に埋め込んだビルド時のページを使います。相対パスのアセットはサブディレクトリ配置時のページ URL から解決します。新しい版があるときは画面の案内から再読み込みします。アイコンを再生成する場合は `node scripts/make-icons.mjs` を実行します。
 - **公開 URL の変更**: 公開 URL を変更する場合は、[`index.html`](../index.html) の canonical・SNS 共有用 URL と [サイトマップ](../public/sitemap.xml) をそろえます。現在の公開 URL は `www` なしの `shishio.x0.to` を使用しています。
 - **検索エンジン向け設定**: 検索に掲載する場合は認証なしで公開し、`robots.txt` や `X-Robots-Tag` でクロール・インデックス登録を許可します。ビルドに含まれる `sitemap.xml` を Google Search Console に送信してください。`robots.txt` は [設定例](../deploy/robots.txt.example) を参考に、ドメイン直下の既存ルールに統合します。

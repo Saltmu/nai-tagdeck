@@ -2,7 +2,7 @@
 
 [README](../README.md) の概要に加えて、各機能の詳しい使い方と辞書ファイルの仕様をまとめています。初めて操作する場合は、[操作チュートリアル](https://shishio.x0.to/nai-tagdeck/tutorial/) もあわせて利用できます。
 
-[タグ編集](#タグ編集) · [プロンプトの出力](#プロンプトの出力) · [アプリ内での画像生成](#アプリ内での画像生成) · [精密参照とインペイント](#精密参照とインペイント) · [生成履歴と画像比較](#生成履歴と画像比較) · [辞書とプリセット](#辞書とプリセット) · [辞書ファイルの形式](#辞書ファイルの形式)
+[タグ編集](#タグ編集) · [プロンプトの出力](#プロンプトの出力) · [アプリ内での画像生成](#アプリ内での画像生成) · [ローカル画像生成（sd-server）](#ローカル画像生成sd-server) · [精密参照とインペイント](#精密参照とインペイント) · [生成履歴と画像比較](#生成履歴と画像比較) · [辞書とプリセット](#辞書とプリセット) · [辞書ファイルの形式](#辞書ファイルの形式)
 
 ## タグ編集
 
@@ -45,6 +45,71 @@
 - **モード**: 「アニメ」「ケモノ」を切り替えられます。「ケモノ」モードでは送信時にベースプロンプトの先頭へ `fur dataset` が付きます。
 - **サイズ**: 縦・横・正方形・縦長・横長のプリセットに加え、各辺 64〜2048 px・64 の倍数かつ総画素数 1024×1024 相当（1,048,576 px）以下のカスタムサイズを指定できます。
 - **ステップ数と生成枚数**: ステップ数は 1〜50 の範囲で指定でき、生成は 1 回につき 1 枚です。28 ステップを超える場合や、28 ステップ以下でもプラン・V5 利用枠の超過・精密参照の有効化などにより Anlas を消費する場合があるため、実行前に生成ボタン付近の消費目安を確認してください。
+
+## ローカル画像生成（sd-server）
+
+NovelAI API の代わりに、手元で起動した `stable-diffusion.cpp`（`sd-server`）へブラウザから直接接続して SDXL / Anima 系モデルで画像を生成できます。技術調査の詳細と実測記録は [sd-server API 調査・検証メモ](sd-server-api.md) を参照してください。
+
+### 起動方法と接続先
+
+既定の接続先は `http://127.0.0.1:8368` です。ブラウザから別オリジンで接続するため、`--cors-origins` に実際に開いている `nai-tagdeck` のオリジンを指定します（例: 公開版なら `https://shishio.x0.to`、開発サーバーなら `http://localhost:5173`、プレビューなら `http://localhost:4173`）。
+
+- **SDXL 系モデルの起動例（Windows PowerShell）**:
+
+  ```powershell
+  .\sd-server.exe `
+    --listen-ip 127.0.0.1 `
+    --listen-port 8368 `
+    --model "C:\path\to\sdxl-model.safetensors" `
+    --offload-to-cpu `
+    --vae-tiling `
+    --cors-origins https://shishio.x0.to
+  ```
+
+- **Anima 系モデルの起動例**:
+
+  ```sh
+  ./sd-server \
+    --model-dir models \
+    --diffusion-model models/diffusion_models/anima-preview.safetensors \
+    --vae models/vae/qwen_image_vae.safetensors \
+    --llm models/text_encoders/qwen_3_06b_base.safetensors \
+    --offload-to-cpu \
+    --cors-origins https://shishio.x0.to
+  ```
+
+  > VRAM 8 GiB 以下の GPU では `--offload-to-cpu` と `--vae-tiling` の併用を推奨します（RTX 5050 / 8 GiB での SDXL 実測で、未指定時は 1024×1024 の VAE デコードで停滞し、併用時は安定完了を確認済み）。
+
+1. `nai-tagdeck` の「設定」→「生成先（プロバイダ）」で **「ローカル（sd-server）」** を選びます。
+2. 「sd-server 接続先 URL」に起動先の URL（既定: `http://127.0.0.1:8368`）を入力し、利用するモデル種別（**SDXL** / **Anima**）を選びます。
+3. ローカル生成では NovelAI トークンは不要で、Anlas 残高取得・見積もり表示・無料枠サイズ制限も無効になります。生成先の切り替えだけでは生成されず、「生成する」を押したときに選択先へ送信されます。
+
+> **開発サーバーのプロキシ利用**: `npm run dev` 時は `/sdcpp/*` を `http://127.0.0.1:8368` へ中継する Vite プロキシ（`changeOrigin: false`）を利用できます。接続先 URL に開発サーバーのオリジン（例: `http://localhost:5173`）を指定すると同一オリジン経由で送信できます。
+
+### CORS・HTTPS 配信時の制約
+
+- **配信 CSP**: ビルド時の CSP（`connect-src`）は、配信元・`https://image.novelai.net`・ループバック（`http://127.0.0.1:*` / `http://localhost:*` / `https://127.0.0.1:*` / `https://localhost:*`）に限定して許可しています。
+- **Chrome / Edge / Firefox**: 公開 HTTPS 版から `http://127.0.0.1:8368` へ接続する際、ブラウザのローカルネットワーク（`loopback-network`）アクセス確認が出た場合は許可してください。`--cors-origins https://<配信オリジン>` の指定と合わせ、3 ブラウザでの接続成立を確認済みです。
+- **Safari や権限許可を避けたい環境**: HTTPS から HTTP ループバックへの通信が Mixed Content 等で制限される可能性があるため、ローカル配信（`npm run preview` で `http://localhost:4173` を開く等）または同一オリジンのローカル HTTPS リバースプロキシ経由での利用を推奨します。なお `sd-server` は `Origin` が `http://<Host>` と一致する場合のみ同一オリジンとみなすため、HTTPS リバースプロキシ経由でも `--cors-origins https://<プロキシオリジン>` の指定（またはプロキシ側での `Origin` 調整）が必要です。
+
+### 接続失敗時の対処
+
+| 症状・ステータス | 主な原因と対処 |
+| --- | --- |
+| 通信失敗・権限エラー（サーバー未到達） | `sd-server` が未起動、URL・ポートの誤り、またはブラウザのローカルネットワーク（`loopback-network`）権限が拒否されています。起動状態とサイト権限を確認してください。 |
+| `403 Forbidden`（`Request origin is not allowed`） | `--cors-origins` に現在のページオリジン（末尾スラッシュなし、例: `https://shishio.x0.to` / `http://localhost:5173`）が含まれていません。起動オプションを修正して再起動してください。 |
+| `401 Unauthorized` | `sd-server` が `--api-key` 付きで起動されています。`nai-tagdeck` の現行設定 UI には sd-server 用 API キー入力欄がないため、`--api-key` を外してループバック（`127.0.0.1`）限定で起動してください。 |
+| `503 Service Unavailable`（`model_not_loaded`） | モデルが未読み込みです。`--model`（SDXL）または `--diffusion-model` / `--vae` / `--llm`（Anima）の指定を確認してください。 |
+| `429 Too Many Requests` | サーバー側のキュー上限（`--max-pending-jobs`）に達しています。実行中ジョブの完了を待ってから再実行してください。 |
+| 応答が返らない・生成が極端に遅い | 低 VRAM 環境では `--offload-to-cpu --vae-tiling` を付け、サイズやステップ数を下げて試してください。 |
+
+### 未対応機能・制限事項
+
+- **精密参照（V5）・インペイント**: ローカル選択時は利用できません。NovelAI に切り替えると再び利用できます。
+- **キャラクター座標指定**: 単一プロンプトへ順に結合され、座標（`center`）は適用されません。
+- **ケモノモードの `fur dataset` 自動付与**: ローカル生成時は自動付与しません（編集状態や NovelAI 向け出力は維持されます）。
+- **重み記法と LoRA**: NovelAI 記法は `(tag:w)` 形式へ自動変換されます（正プロンプトの負の重みはネガティブ側へ移動、重み `0` は除外）。Anima は構造上 Qwen3 側重みが `1.0` 固定・T5 側のみ適用されるため、SDXL より効果は緩やかです。プロンプト内の `<lora:...>` 埋め込みは非対応です。
+- **実機確認状況**: SDXL（Windows / RTX 5050 Vulkan）での生成と Chrome / Edge / Firefox の接続は確認済みです（[sd-server API 調査・検証メモ](sd-server-api.md) 参照）。Anima 実モデル生成および Safari での接続は未検証です。
 
 ## 精密参照とインペイント
 
