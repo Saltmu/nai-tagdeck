@@ -1,5 +1,6 @@
 import { type KeyboardEvent, useRef } from 'react';
 import { SIZE_PRESETS, sizeLabel, type SizeKey } from '../lib/generation';
+import type { GenerationProviderId } from '../types';
 import { SizeIcon } from './icons';
 
 /**
@@ -15,9 +16,10 @@ interface Props {
   /** 現在の実効寸法。カスタムのピクトグラム表示と、カスタム選択時の初期寸法に使う。 */
   customSize: { width: number; height: number };
   onSizeChange: (size: SizeKey) => void;
+  provider?: GenerationProviderId;
 }
 
-export function SizePicker({ size, customSize, onSizeChange }: Props) {
+export function SizePicker({ size, customSize, onSizeChange, provider = 'novelai' }: Props) {
   const extra = BASE_SIZES.includes(size) ? [] : [size];
   const pickerSizes: readonly SizeKey[] = [...BASE_SIZES, ...extra];
   const radioRefs = useRef<Array<HTMLButtonElement | null>>([]);
@@ -41,7 +43,8 @@ export function SizePicker({ size, customSize, onSizeChange }: Props) {
       {pickerSizes.map((key, i) => {
         const preset = SIZE_PRESETS.find((s) => s.key === key);
         const dims = preset ?? customSize;
-        const label = preset?.label ?? sizeLabel({ size: key, customWidth: dims.width, customHeight: dims.height });
+        const label =
+          preset?.label ?? sizeLabel({ size: key, customWidth: dims.width, customHeight: dims.height }, provider);
         const isTabbable = activeIndex >= 0 ? i === activeIndex : i === 0;
         return (
           <button

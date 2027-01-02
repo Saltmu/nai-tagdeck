@@ -1,9 +1,9 @@
-import type { Character, PromptCategoryKey, TagGroups, WorkTag, Workspace } from '../types';
+import type { Character, LocalPromptModel, PromptCategoryKey, TagGroups, WorkTag, Workspace } from '../types';
 import { CHARACTER_CATEGORY_KEYS, PROMPT_CATEGORY_KEYS } from './categories';
 import { MAX_ENABLED_CHARACTERS } from './characterLimits';
 import { clampWeight, formatTag, formatWeight, isNeutralWeight, parseTagList } from './prompt';
 
-export type LocalPromptModel = 'sdxl' | 'anima';
+export type { LocalPromptModel };
 
 export interface LocalPromptResult {
   prompt: string;

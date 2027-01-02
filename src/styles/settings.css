@@ -420,3 +420,25 @@ textarea:focus {
   display: grid;
   gap: 0.25rem;
 }
+
+/* ---- generation provider / local sd-server settings ---- */
+.local-provider-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.local-model-legend {
+  margin-bottom: 0.35rem;
+  padding: 0;
+  color: var(--text);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.local-provider-error {
+  color: var(--status-danger);
+}

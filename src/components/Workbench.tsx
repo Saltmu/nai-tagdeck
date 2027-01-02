@@ -67,6 +67,7 @@ export function Workbench({
           characterNegative={editor.characterNegative}
           onCharacterNegativeChange={editor.onCharacterNegativeChange}
           generation={editor.generation}
+          provider={editor.provider}
           settingsReady={editor.settingsReady}
           workspaceReady={editor.workspaceReady}
           canvasSize={editor.canvasSize}
@@ -133,6 +134,9 @@ export function Workbench({
                 negativePrompt={prompts.negativePrompt}
                 mode={prompts.mode}
                 characterNegative={prompts.characterNegative}
+                provider={prompts.provider}
+                localModel={prompts.localModel}
+                localPrompt={prompts.localPrompt}
               />
             }
             generatePanel={
@@ -141,6 +145,9 @@ export function Workbench({
                 onGenerationChange={generation.onGenerationChange}
                 token={generation.token}
                 onOpenSettings={generation.onOpenSettings}
+                provider={generation.provider}
+                localModel={generation.localModel}
+                sdServerUrl={generation.sdServerUrl}
               />
             }
             referencePanel={
@@ -153,6 +160,12 @@ export function Workbench({
                   onToggleInpaintEnabled={dock.referenceControls.onToggleInpaintEnabled}
                   onDiscardInpaint={dock.referenceControls.onDiscardInpaint}
                 />
+              ) : dock.referenceControls.reason === 'local' ? (
+                <div className="reference-unavailable" role="status">
+                  <p className="hint">
+                    ローカル生成（sd-server）では精密参照とインペイントは利用できません。NovelAI に切り替えると再度利用できます（保持中の参照画像やインペイント設定はそのまま残ります）。
+                  </p>
+                </div>
               ) : (
                 <p className="hint">チュートリアル中は精密参照・インペイントの操作は無効です。</p>
               )
@@ -166,6 +179,7 @@ export function Workbench({
             token={generation.token}
             blocker={generation.blocker}
             onGenerate={generation.onGenerate}
+            provider={generation.provider}
             anlas={generation.anlas}
             referenceCount={generation.referenceCount}
             activeReferences={generation.activeReferences}

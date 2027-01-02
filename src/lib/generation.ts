@@ -1,4 +1,13 @@
+import type { GenerationProviderId } from '../types';
 import { DEFAULT_PARAMS, FREE_LIMITS, isValidFreeSize, type GenerationMode, type GenerationParams } from './novelai';
+import {
+  SD_SERVER_DEFAULT_SIZE,
+  SD_SERVER_LIMITS,
+  SD_SERVER_SAMPLERS,
+  SD_SERVER_SCHEDULERS,
+  SD_SERVER_TO_APP_SAMPLER,
+  type SdServerSampler,
+} from './sdServerConstants';
 
 export const GENERATION_MODES = [
   { value: 'anime', label: 'アニメ' },
@@ -32,6 +41,16 @@ export const CUSTOM_SIZE_SUGGESTIONS = [
   { width: 1280, height: 768 },
 ] as const;
 
+/** ローカル生成（sd-server）向けのカスタムサイズ候補（NovelAI 無料枠を超える解像度も含む）。 */
+export const LOCAL_CUSTOM_SIZE_SUGGESTIONS = [
+  { width: 896, height: 1152 },
+  { width: 1152, height: 896 },
+  { width: 1280, height: 1280 },
+  { width: 1024, height: 1536 },
+  { width: 1536, height: 1024 },
+  { width: 1536, height: 1536 },
+] as const;
+
 // V5 で使える値の一覧は公開されていないため、公式UIの既定値を先頭にして V4.5 までの値を並べる
 export const SAMPLERS = [
   { value: 'k_euler_ancestral', label: 'Euler Ancestral' },
@@ -48,6 +67,16 @@ export function samplerLabel(sampler: string): string {
 
 export const NOISE_SCHEDULES = ['karras', 'exponential', 'polyexponential'] as const;
 
+const LOCAL_ALLOWED_SAMPLERS: readonly string[] = [
+  ...SAMPLERS.map((s) => s.value),
+  ...SD_SERVER_SAMPLERS,
+];
+
+const LOCAL_ALLOWED_SCHEDULERS: readonly string[] = [
+  ...NOISE_SCHEDULES,
+  ...SD_SERVER_SCHEDULERS,
+];
+
 export const STEPS_MIN = 1;
 /** NovelAI Image API のステップ数上限（28 を超えると Opus プランでも Anlas を消費する）。 */
 export const STEPS_MAX = 50;
@@ -60,7 +89,7 @@ export const SEED_MAX = 4_294_967_295;
 export interface GenerationSettings {
   mode: GenerationMode;
   size: SizeKey;
-  /** size === 'custom' のときのみ保持する。64 の倍数かつ無料枠内。 */
+  /** size === 'custom' のときのみ保持する。64 の倍数（NovelAI 時は無料枠内、ローカル時は sd-server 上限内）。 */
   customWidth?: number;
   customHeight?: number;
   steps: number;
@@ -105,8 +134,9 @@ function clamp(n: unknown, min: number, max: number, fallback: number): number {
   return typeof n === 'number' && Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
 }
 
-export function normalizeSteps(n: unknown): number {
-  return Math.round(clamp(n, STEPS_MIN, STEPS_MAX, DEFAULT_GENERATION.steps));
+export function normalizeSteps(n: unknown, provider: GenerationProviderId = 'novelai'): number {
+  const max = provider === 'sd-server' ? SD_SERVER_LIMITS.maxSteps : STEPS_MAX;
+  return Math.round(clamp(n, STEPS_MIN, max, DEFAULT_GENERATION.steps));
 }
 
 export function normalizeScale(n: unknown): number {
@@ -124,13 +154,46 @@ export function normalizeSeed(n: unknown): number | null {
 
 export { isValidFreeSize } from './novelai';
 
-function roundStep(n: number): number {
-  const step = FREE_LIMITS.sizeStep;
+interface SizeLimits {
+  readonly minSide: number;
+  readonly maxSide: number;
+  readonly maxPixels: number;
+  readonly sizeStep: number;
+}
+
+function limitsFor(provider: GenerationProviderId): SizeLimits {
+  return provider === 'sd-server' ? SD_SERVER_LIMITS : FREE_LIMITS;
+}
+
+function roundStep(n: number, step: number): number {
   return Math.round(n / step) * step;
 }
 
-function clampSide(n: number): number {
-  return Math.min(FREE_LIMITS.maxSide, Math.max(FREE_LIMITS.minSide, n));
+function clampSide(n: number, limits: SizeLimits): number {
+  return Math.min(limits.maxSide, Math.max(limits.minSide, n));
+}
+
+function fitSizeWithLimits(
+  width: unknown,
+  height: unknown,
+  limits: SizeLimits,
+  fallback: { width: number; height: number },
+): { width: number; height: number } {
+  const w = typeof width === 'number' && Number.isFinite(width)
+    ? clampSide(roundStep(width, limits.sizeStep), limits)
+    : fallback.width;
+  const h = typeof height === 'number' && Number.isFinite(height)
+    ? clampSide(roundStep(height, limits.sizeStep), limits)
+    : fallback.height;
+  if (w * h <= limits.maxPixels) return { width: w, height: h };
+  const scale = Math.sqrt(limits.maxPixels / (w * h));
+  const step = limits.sizeStep;
+  const shrunkW = Math.max(limits.minSide, Math.floor((w * scale) / step) * step);
+  const shrunkH = Math.max(limits.minSide, Math.floor((h * scale) / step) * step);
+  if (shrunkW * shrunkH <= limits.maxPixels && shrunkW >= limits.minSide && shrunkH >= limits.minSide) {
+    return { width: shrunkW, height: shrunkH };
+  }
+  return fallback;
 }
 
 /**
@@ -139,59 +202,85 @@ function clampSide(n: number): number {
  * 64 の倍数に切り下げ、それでも収まらなければ既定サイズへフォールバックする。
  */
 export function fitFreeSize(width: unknown, height: unknown): { width: number; height: number } {
-  const fallback = { width: SIZE_PRESETS[0]!.width, height: SIZE_PRESETS[0]!.height };
-  const w = typeof width === 'number' && Number.isFinite(width) ? clampSide(roundStep(width)) : fallback.width;
-  const h = typeof height === 'number' && Number.isFinite(height) ? clampSide(roundStep(height)) : fallback.height;
-  if (w * h <= FREE_LIMITS.maxPixels) return { width: w, height: h };
-  const scale = Math.sqrt(FREE_LIMITS.maxPixels / (w * h));
-  const step = FREE_LIMITS.sizeStep;
-  const shrunkW = Math.max(FREE_LIMITS.minSide, Math.floor((w * scale) / step) * step);
-  const shrunkH = Math.max(FREE_LIMITS.minSide, Math.floor((h * scale) / step) * step);
-  if (shrunkW * shrunkH <= FREE_LIMITS.maxPixels && shrunkW >= FREE_LIMITS.minSide && shrunkH >= FREE_LIMITS.minSide) {
-    return { width: shrunkW, height: shrunkH };
-  }
-  return fallback;
+  return fitSizeWithLimits(width, height, FREE_LIMITS, {
+    width: SIZE_PRESETS[0]!.width,
+    height: SIZE_PRESETS[0]!.height,
+  });
+}
+
+/**
+ * ローカル生成（sd-server）向けのカスタム寸法補正。
+ * NovelAI の無料枠制限は適用せず、sd-server の上限範囲内で 64 の倍数にそろえる。
+ */
+export function fitLocalSize(width: unknown, height: unknown): { width: number; height: number } {
+  return fitSizeWithLimits(width, height, SD_SERVER_LIMITS, {
+    width: SD_SERVER_DEFAULT_SIZE.width,
+    height: SD_SERVER_DEFAULT_SIZE.height,
+  });
 }
 
 /**
  * UI で片辺を編集したときに使う。編集した辺を優先して 64 の倍数へ丸め・クランプし、
- * 無料枠を超える場合のみもう一方の辺を自動調整する。
+ * プロバイダの上限を超える場合のみもう一方の辺を自動調整する。
  */
-export function adjustCustomWidth(nextWidth: number, currentHeight: number): { width: number; height: number } {
-  const width = clampSide(roundStep(Number.isFinite(nextWidth) ? nextWidth : FREE_LIMITS.minSide));
-  const height = clampSide(roundStep(Number.isFinite(currentHeight) ? currentHeight : SIZE_PRESETS[0]!.height));
-  if (width * height <= FREE_LIMITS.maxPixels) return { width, height };
-  const adjusted = Math.max(
-    FREE_LIMITS.minSide,
-    Math.floor(FREE_LIMITS.maxPixels / width / FREE_LIMITS.sizeStep) * FREE_LIMITS.sizeStep,
+export function adjustCustomWidth(
+  nextWidth: number,
+  currentHeight: number,
+  provider: GenerationProviderId = 'novelai',
+): { width: number; height: number } {
+  const limits = limitsFor(provider);
+  const width = clampSide(roundStep(Number.isFinite(nextWidth) ? nextWidth : limits.minSide, limits.sizeStep), limits);
+  const height = clampSide(
+    roundStep(Number.isFinite(currentHeight) ? currentHeight : SIZE_PRESETS[0]!.height, limits.sizeStep),
+    limits,
   );
-  return { width, height: Math.min(FREE_LIMITS.maxSide, adjusted) };
+  if (width * height <= limits.maxPixels) return { width, height };
+  const adjusted = Math.max(
+    limits.minSide,
+    Math.floor(limits.maxPixels / width / limits.sizeStep) * limits.sizeStep,
+  );
+  return { width, height: Math.min(limits.maxSide, adjusted) };
 }
 
-export function adjustCustomHeight(currentWidth: number, nextHeight: number): { width: number; height: number } {
-  const height = clampSide(roundStep(Number.isFinite(nextHeight) ? nextHeight : FREE_LIMITS.minSide));
-  const width = clampSide(roundStep(Number.isFinite(currentWidth) ? currentWidth : SIZE_PRESETS[0]!.width));
-  if (width * height <= FREE_LIMITS.maxPixels) return { width, height };
-  const adjusted = Math.max(
-    FREE_LIMITS.minSide,
-    Math.floor(FREE_LIMITS.maxPixels / height / FREE_LIMITS.sizeStep) * FREE_LIMITS.sizeStep,
+export function adjustCustomHeight(
+  currentWidth: number,
+  nextHeight: number,
+  provider: GenerationProviderId = 'novelai',
+): { width: number; height: number } {
+  const limits = limitsFor(provider);
+  const height = clampSide(roundStep(Number.isFinite(nextHeight) ? nextHeight : limits.minSide, limits.sizeStep), limits);
+  const width = clampSide(
+    roundStep(Number.isFinite(currentWidth) ? currentWidth : SIZE_PRESETS[0]!.width, limits.sizeStep),
+    limits,
   );
-  return { width: Math.min(FREE_LIMITS.maxSide, adjusted), height };
+  if (width * height <= limits.maxPixels) return { width, height };
+  const adjusted = Math.max(
+    limits.minSide,
+    Math.floor(limits.maxPixels / height / limits.sizeStep) * limits.sizeStep,
+  );
+  return { width: Math.min(limits.maxSide, adjusted), height };
 }
 
 export type SizeInput = Pick<GenerationSettings, 'size' | 'customWidth' | 'customHeight'>;
 
 /** 生成設定から実効の寸法を返す。プリセット時はプリセット寸法、カスタム時は補正済みのカスタム寸法。 */
-export function resolveSize(g: SizeInput): { width: number; height: number } {
-  if (g.size === 'custom') return fitFreeSize(g.customWidth, g.customHeight);
+export function resolveSize(
+  g: SizeInput,
+  provider: GenerationProviderId = 'novelai',
+): { width: number; height: number } {
+  if (g.size === 'custom') {
+    return provider === 'sd-server'
+      ? fitLocalSize(g.customWidth, g.customHeight)
+      : fitFreeSize(g.customWidth, g.customHeight);
+  }
   const preset = SIZE_PRESETS.find((s) => s.key === g.size) ?? SIZE_PRESETS[0]!;
   return { width: preset.width, height: preset.height };
 }
 
 /** 生成設定のサイズ表示。プリセット時はプリセットラベル、カスタム時は `カスタム WxH`。 */
-export function sizeLabel(g: SizeInput): string {
+export function sizeLabel(g: SizeInput, provider: GenerationProviderId = 'novelai'): string {
   if (g.size === 'custom') {
-    const { width, height } = resolveSize(g);
+    const { width, height } = resolveSize(g, provider);
     return `カスタム ${width}×${height}`;
   }
   return SIZE_PRESETS.find((s) => s.key === g.size)?.label ?? g.size;
@@ -201,32 +290,47 @@ export function sizeLabel(g: SizeInput): string {
  * ピクトグラムと生成パネルのサイズ選択で共通の変更パッチ。
  * カスタムは現在の実効寸法で入る。どちらを操作しても同じ状態が変わる。
  */
-export function sizeChangePatch(g: SizeInput, next: SizeKey): Partial<GenerationSettings> {
+export function sizeChangePatch(
+  g: SizeInput,
+  next: SizeKey,
+  provider: GenerationProviderId = 'novelai',
+): Partial<GenerationSettings> {
   if (next === 'custom') {
-    const { width, height } = resolveSize(g);
+    const { width, height } = resolveSize(g, provider);
     return { size: 'custom', customWidth: width, customHeight: height };
   }
   return { size: next };
 }
 
-export function normalizeGeneration(raw: unknown): GenerationSettings {
+export function normalizeGeneration(
+  raw: unknown,
+  provider: GenerationProviderId = 'novelai',
+): GenerationSettings {
   const r = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
   const pick = <T extends string>(v: unknown, allowed: readonly T[], fallback: T): T =>
     allowed.includes(v as T) ? (v as T) : fallback;
   const size = pick(r.size, [...SIZE_PRESETS.map((s) => s.key), 'custom' as const], DEFAULT_GENERATION.size);
+  const rawSampler =
+    provider === 'novelai' && typeof r.sampler === 'string'
+      ? (SD_SERVER_TO_APP_SAMPLER[r.sampler as SdServerSampler] ?? r.sampler)
+      : r.sampler;
+  const allowedSamplers = provider === 'sd-server' ? LOCAL_ALLOWED_SAMPLERS : SAMPLERS.map((s) => s.value);
+  const allowedSchedules = provider === 'sd-server' ? LOCAL_ALLOWED_SCHEDULERS : NOISE_SCHEDULES;
   const base: GenerationSettings = {
     mode: pick(r.mode, GENERATION_MODES.map((m) => m.value), DEFAULT_GENERATION.mode),
     size,
-    steps: normalizeSteps(r.steps),
+    steps: normalizeSteps(r.steps, provider),
     scale: normalizeScale(r.scale),
-    sampler: pick(r.sampler, SAMPLERS.map((s) => s.value), DEFAULT_GENERATION.sampler),
-    noiseSchedule: pick(r.noiseSchedule, NOISE_SCHEDULES, DEFAULT_GENERATION.noiseSchedule),
+    sampler: pick(rawSampler, allowedSamplers, DEFAULT_GENERATION.sampler),
+    noiseSchedule: pick(r.noiseSchedule, allowedSchedules, DEFAULT_GENERATION.noiseSchedule),
     seed: normalizeSeed(r.seed),
     cfgRescale: normalizeCfgRescale(r.cfgRescale),
     dynamicThresholding: r.dynamicThresholding === true,
   };
   if (size === 'custom') {
-    const fitted = fitFreeSize(r.customWidth, r.customHeight);
+    const fitted = provider === 'sd-server'
+      ? fitLocalSize(r.customWidth, r.customHeight)
+      : fitFreeSize(r.customWidth, r.customHeight);
     base.customWidth = fitted.width;
     base.customHeight = fitted.height;
   }
@@ -246,6 +350,7 @@ export interface GenerationDiff {
 export function diffGenerationSettings(
   current: GenerationSettings,
   patch: Partial<GenerationSettings>,
+  provider: GenerationProviderId = 'novelai',
 ): GenerationDiff | undefined {
   const keys = new Set(Object.keys(patch) as (keyof GenerationSettings)[]);
   if (
@@ -256,7 +361,7 @@ export function diffGenerationSettings(
     keys.add('customWidth');
     keys.add('customHeight');
   }
-  const next = normalizeGeneration({ ...current, ...patch });
+  const next = normalizeGeneration({ ...current, ...patch }, provider);
   const before: Partial<GenerationSettings> = {};
   const after: Partial<GenerationSettings> = {};
   const assign = <K extends keyof GenerationSettings>(
@@ -278,8 +383,8 @@ export function diffGenerationSettings(
   return changed ? { before, after } : undefined;
 }
 
-export function sizeOf(key: SizeKey | SizeInput): { width: number; height: number } {
-  if (typeof key === 'object') return resolveSize(key);
+export function sizeOf(key: SizeKey | SizeInput, provider: GenerationProviderId = 'novelai'): { width: number; height: number } {
+  if (typeof key === 'object') return resolveSize(key, provider);
   if (key === 'custom') return { width: SIZE_PRESETS[0]!.width, height: SIZE_PRESETS[0]!.height };
   const preset = SIZE_PRESETS.find((s) => s.key === key) ?? SIZE_PRESETS[0]!;
   return { width: preset.width, height: preset.height };

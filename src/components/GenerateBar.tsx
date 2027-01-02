@@ -7,6 +7,7 @@ import { estimateAnlasCost, PRECISE_REFERENCE_ANLAS, type AnlasEstimate } from '
 import { resolveSize, sizeChangePatch, type GenerationSettings, type SizeKey } from '../lib/generation';
 import { isFreeGeneration } from '../lib/novelai';
 import { referenceTypeLabel, type PreciseReferenceItem } from '../lib/referenceImage';
+import type { GenerationProviderId } from '../types';
 import { AnlasCostBadge } from './AnlasBalance';
 import { NextIcon } from './icons';
 import { SizePicker } from './SizePicker';
@@ -19,6 +20,8 @@ interface Props {
   /** 生成できない理由（なければ null）。 */
   blocker: string | null;
   onGenerate: () => void;
+  /** 生成先プロバイダ（未指定は 'novelai'）。 */
+  provider?: GenerationProviderId;
   /** Anlas 残高の表示状態。渡さないときは残高の行を出さない。 */
   anlas?: AnlasState;
   /** 事前見積もり。省略時は生成設定と購読情報から算出する。 */
@@ -53,6 +56,7 @@ export function GenerateBar({
   token,
   blocker,
   onGenerate,
+  provider = 'novelai',
   anlas,
   estimate,
   referenceCount,
@@ -67,20 +71,24 @@ export function GenerateBar({
   const barRef = useRef<HTMLElement>(null);
   const costBadgeId = useId();
   const { generating } = generator;
-  const showCostBadge = Boolean(anlas || estimate);
-  const customSize = resolveSize(generation);
-  const activeList = inpaintSession ? [] : (activeReferences ?? (activeReference ? [activeReference] : []));
-  const effectiveReferenceCount = inpaintSession ? 0 : (referenceCount ?? activeList.length);
+  const isLocal = provider === 'sd-server';
+  const showCostBadge = !isLocal && Boolean(anlas || estimate);
+  const customSize = resolveSize(generation, provider);
+  const effectiveInpaint = isLocal ? null : (inpaintSession ?? null);
+  const activeList = isLocal || effectiveInpaint
+    ? []
+    : (activeReferences ?? (activeReference ? [activeReference] : []));
+  const effectiveReferenceCount = isLocal || effectiveInpaint ? 0 : (referenceCount ?? activeList.length);
   const additionalAnlas = effectiveReferenceCount * PRECISE_REFERENCE_ANLAS;
   const summaryText =
     activeList.length === 1
       ? `精密参照 ON（${referenceTypeLabel(activeList[0]!.type)} / +${additionalAnlas} Anlas）`
       : `精密参照 ${activeList.length}枚 ON（+${additionalAnlas} Anlas）`;
-  const inpaintSummaryText = inpaintSession
-    ? `インペイント中（${inpaintSession.width}×${inpaintSession.height} / 強さ ${inpaintSession.strength.toFixed(2)}）`
+  const inpaintSummaryText = effectiveInpaint
+    ? `インペイント中（${effectiveInpaint.width}×${effectiveInpaint.height} / 強さ ${effectiveInpaint.strength.toFixed(2)}）`
     : '';
-  const effectiveSize = inpaintSession
-    ? { width: inpaintSession.width, height: inpaintSession.height }
+  const effectiveSize = effectiveInpaint
+    ? { width: effectiveInpaint.width, height: effectiveInpaint.height }
     : customSize;
   const resolvedEstimate =
     estimate ??
@@ -115,7 +123,7 @@ export function GenerateBar({
 
   /** ピクトグラムからのサイズ変更。カスタムは現在の実効寸法で入る。 */
   const handleSizeChange = (next: SizeKey) => {
-    onGenerationChange(sizeChangePatch(generation, next));
+    onGenerationChange(sizeChangePatch(generation, next, provider));
   };
 
   const indicatorContent = (
@@ -130,9 +138,9 @@ export function GenerateBar({
     </>
   );
 
-  const inpaintIndicatorContent = inpaintSession && (
+  const inpaintIndicatorContent = effectiveInpaint && (
     <>
-      <img src={inpaintSession.sourceUrl} alt="" className="gen-inpaint-thumb" aria-hidden="true" />
+      <img src={effectiveInpaint.sourceUrl} alt="" className="gen-inpaint-thumb" aria-hidden="true" />
       <span className="gen-inpaint-text">{inpaintSummaryText}</span>
       {onResumeInpaint && (
         <span className="gen-inpaint-return" aria-hidden="true">
@@ -171,7 +179,7 @@ export function GenerateBar({
           )}
         </div>
       )}
-      {inpaintSession && (
+      {effectiveInpaint && (
         <div className="gen-inpaint-indicator" role="status">
           {onResumeInpaint ? (
             <button
@@ -198,9 +206,14 @@ export function GenerateBar({
           )}
         </div>
       )}
-      {blocker && token.token && <p className="hint gen-blocker">{blocker}</p>}
+      {blocker && (isLocal || token.token) && <p className="hint gen-blocker">{blocker}</p>}
       <div className="gen-actions">
-        <SizePicker size={generation.size} customSize={customSize} onSizeChange={handleSizeChange} />
+        <SizePicker
+          size={generation.size}
+          customSize={customSize}
+          onSizeChange={handleSizeChange}
+          provider={provider}
+        />
         {generating && (
           <button type="button" className="btn" onClick={generator.cancel}>
             中止

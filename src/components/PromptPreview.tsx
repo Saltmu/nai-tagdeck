@@ -1,4 +1,5 @@
 import { Fragment } from 'react';
+import type { LocalPromptResult } from '../lib/localPrompt';
 import type { GenerationMode } from '../lib/novelai';
 import {
   PROMPT_TOKEN_ESTIMATE_NOTE,
@@ -8,7 +9,7 @@ import {
   promptTokenWarning,
   type CharacterPrompt,
 } from '../lib/prompt';
-import type { WeightSyntax } from '../types';
+import type { GenerationProviderId, LocalPromptModel, WeightSyntax } from '../types';
 
 export function PromptMetrics({ text, warn = false }: { text: string; warn?: boolean }) {
   const metrics = measurePrompt(text);
@@ -43,11 +44,82 @@ interface Props {
    * 未指定のときは共通分を出さない（個別ネガティブがあるキャラだけ出す）。
    */
   characterNegative?: string;
+  /** 生成先プロバイダ。ローカル時は変換後の単一プロンプトを表示する。 */
+  provider?: GenerationProviderId;
+  /** ローカル生成時のモデル種別。 */
+  localModel?: LocalPromptModel;
+  /** ローカル生成時の変換済みプロンプト。 */
+  localPrompt?: LocalPromptResult;
 }
 
 export function PromptPreview({
-  basePrompt, characterPrompts, syntax, onSyntaxChange, onCopy, negativePrompt, mode = 'anime', characterNegative,
+  basePrompt,
+  characterPrompts,
+  syntax,
+  onSyntaxChange,
+  onCopy,
+  negativePrompt,
+  mode = 'anime',
+  characterNegative,
+  provider = 'novelai',
+  localModel = 'sdxl',
+  localPrompt,
 }: Props) {
+  if (provider === 'sd-server') {
+    const modelLabel = localModel === 'anima' ? 'Anima' : 'SDXL';
+    const shownPrompt = localPrompt?.prompt ?? basePrompt;
+    const shownNegative = localPrompt?.negativePrompt ?? negativePrompt;
+    return (
+      <div className="preview">
+        <div>
+          <p className="hint">
+            ローカル生成（sd-server / {modelLabel}）向けに <code>(tag:weight)</code> 形式の単一プロンプトへ変換して送信します。キャラクターのタグは末尾に結合され、座標指定は使いません。
+          </p>
+          <dl className="preview-list">
+            <div className="preview-item">
+              <dt>
+                プロンプト（{modelLabel}）
+                <PromptMetrics text={shownPrompt} />
+                <button
+                  type="button"
+                  className="btn btn-small"
+                  disabled={!shownPrompt}
+                  onClick={() => onCopy(shownPrompt, 'ローカル用プロンプト')}
+                >
+                  コピー
+                </button>
+              </dt>
+              <dd>
+                <output className={`preview-text${shownPrompt ? '' : ' is-empty'}`}>
+                  {shownPrompt || 'ONのタグがありません'}
+                </output>
+              </dd>
+            </div>
+            <div className="preview-item preview-negative">
+              <dt>
+                ネガティブ（{modelLabel}）
+                <PromptMetrics text={shownNegative} />
+                <button
+                  type="button"
+                  className="btn btn-small"
+                  disabled={!shownNegative}
+                  onClick={() => onCopy(shownNegative, 'ローカル用ネガティブ')}
+                >
+                  コピー
+                </button>
+              </dt>
+              <dd>
+                <output className={`preview-text${shownNegative ? '' : ' is-empty'}`}>
+                  {shownNegative || 'ネガティブなし（編集の「ネガティブ」タブで追加できます）'}
+                </output>
+              </dd>
+            </div>
+          </dl>
+        </div>
+      </div>
+    );
+  }
+
   // ベースもキャラも空のケモノは生成しない。そのときは fur dataset だけを出さない。
   const shownBase = mode === 'furry' && (basePrompt || characterPrompts.length > 0)
     ? prefixFurryDataset(basePrompt)

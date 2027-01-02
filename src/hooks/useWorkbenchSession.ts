@@ -2,6 +2,7 @@ import { type ComponentProps, useMemo } from 'react';
 import type { HistoryControls } from '../components/HistoryControls';
 import type { PromptSource } from '../components/PromptImportDialog';
 import { resolveSize, type GenerationSettings } from '../lib/generation';
+import type { LocalPromptResult } from '../lib/localPrompt';
 import {
   buildCategoryPrompt,
   buildCharacterPrompts,
@@ -12,7 +13,7 @@ import type { EditorSnapshot } from '../lib/editorCommands';
 import type { Preset } from '../lib/presets';
 import type { PreciseReferenceItem } from '../lib/referenceImage';
 import type { WorkspaceAction } from '../lib/workspace';
-import type { NsfwModelId, WeightSyntax, Workspace } from '../types';
+import type { GenerationProviderId, LocalPromptModel, NsfwModelId, WeightSyntax, Workspace } from '../types';
 import type { AnlasState } from './useAnlas';
 import type { Dictionary } from './useDictionary';
 import type { Generator } from './useGenerator';
@@ -70,6 +71,7 @@ export interface WorkbenchEditorSession {
   characterNegative: string;
   onCharacterNegativeChange: (value: string) => void;
   generation: GenerationSettings;
+  provider: GenerationProviderId;
   settingsReady: boolean;
   workspaceReady: boolean;
   canvasSize: { width: number; height: number };
@@ -104,6 +106,9 @@ export interface WorkbenchGenerationSession {
   blocker: string | null;
   onGenerate: () => void;
   anlas: AnlasState | undefined;
+  provider: GenerationProviderId;
+  localModel: LocalPromptModel;
+  sdServerUrl: string;
   onOpenSettings: () => void;
   referenceCount: number;
   activeReferences: readonly PreciseReferenceItem[];
@@ -123,6 +128,9 @@ export interface WorkbenchPromptsSession {
   onCopy: (text: string, label: string) => void;
   mode: GenerationSettings['mode'];
   characterNegative: string;
+  provider: GenerationProviderId;
+  localModel: LocalPromptModel;
+  localPrompt?: LocalPromptResult;
 }
 
 export type WorkbenchReferenceControls =
@@ -137,6 +145,7 @@ export type WorkbenchReferenceControls =
     }
   | {
       available: false;
+      reason: 'tutorial' | 'local';
     };
 
 export interface WorkbenchDockSession {
@@ -173,8 +182,12 @@ export interface LiveWorkbenchInput {
   generation: GenerationSettings;
   onGenerationChange: (patch: Partial<GenerationSettings>) => void;
   onClearSeed: () => void;
+  provider: GenerationProviderId;
+  localModel: LocalPromptModel;
+  sdServerUrl: string;
+  localPrompt: LocalPromptResult;
   token: TokenState;
-  anlas: AnlasState;
+  anlas: AnlasState | undefined;
   generator: Generator;
   blocker: string | null;
   onGenerate: () => void;
@@ -223,8 +236,14 @@ const TUTORIAL_DISABLED_HISTORY: ComponentProps<typeof HistoryControls> = {
   status: '',
 };
 
-const UNAVAILABLE_REFERENCE_CONTROLS: WorkbenchReferenceControls = {
+const TUTORIAL_UNAVAILABLE_REFERENCE_CONTROLS: WorkbenchReferenceControls = {
   available: false,
+  reason: 'tutorial',
+};
+
+const LOCAL_UNAVAILABLE_REFERENCE_CONTROLS: WorkbenchReferenceControls = {
+  available: false,
+  reason: 'local',
 };
 
 /**
@@ -260,9 +279,10 @@ export function useWorkbenchSession({
   );
 
   const liveSession = useMemo<WorkbenchSession>(() => {
-    const activeRefs = live.referenceImage.activeItems;
-    const activeInpaint = live.inpaint.activeSession;
-    const canvasSize = resolveSize(live.generation);
+    const isLocal = live.provider === 'sd-server';
+    const activeRefs = isLocal ? [] : live.referenceImage.activeItems;
+    const activeInpaint = isLocal ? null : live.inpaint.activeSession;
+    const canvasSize = resolveSize(live.generation, live.provider);
     const pendingSize = activeInpaint
       ? { width: activeInpaint.width, height: activeInpaint.height }
       : canvasSize;
@@ -285,6 +305,7 @@ export function useWorkbenchSession({
         characterNegative: live.characterNegative,
         onCharacterNegativeChange: live.onCharacterNegativeChange,
         generation: live.generation,
+        provider: live.provider,
         settingsReady: live.settingsReady,
         workspaceReady: live.loaded,
         canvasSize,
@@ -302,8 +323,8 @@ export function useWorkbenchSession({
         onTogglePin: live.imageStore.togglePinned,
         onPickPng: live.onPickPng,
         onReadPng: live.onReadPng,
-        onUseAsReference: live.onUseAsReference,
-        onInpaint: live.onStartInpaintFromImage,
+        onUseAsReference: isLocal ? undefined : live.onUseAsReference,
+        onInpaint: isLocal ? undefined : live.onStartInpaintFromImage,
         onOpenDisclaimer: live.onOpenDisclaimer,
         nsfwCheckEnabled,
         nsfwModel,
@@ -317,6 +338,9 @@ export function useWorkbenchSession({
         onCopy,
         mode: live.generation.mode,
         characterNegative: live.characterNegative,
+        provider: live.provider,
+        localModel: live.localModel,
+        localPrompt: live.localPrompt,
       },
       generation: {
         generation: live.generation,
@@ -326,15 +350,18 @@ export function useWorkbenchSession({
         token: live.token,
         blocker: live.blocker,
         onGenerate: live.onGenerate,
-        anlas: live.anlas,
+        anlas: isLocal ? undefined : live.anlas,
+        provider: live.provider,
+        localModel: live.localModel,
+        sdServerUrl: live.sdServerUrl,
         onOpenSettings: live.onOpenSettings,
         referenceCount: activeRefs.length,
         activeReferences: activeRefs,
-        onDisableReference: live.referenceImage.disableAll,
-        onOpenReferenceTab: live.onOpenReferenceTab,
+        onDisableReference: isLocal ? undefined : live.referenceImage.disableAll,
+        onOpenReferenceTab: isLocal ? undefined : live.onOpenReferenceTab,
         inpaintSession: activeInpaint,
-        onResumeInpaint: live.onResumeInpaint,
-        onDisableInpaint: live.onDisableInpaint,
+        onResumeInpaint: isLocal ? undefined : live.onResumeInpaint,
+        onDisableInpaint: isLocal ? undefined : live.onDisableInpaint,
       },
       dock: {
         referenceActive: activeRefs.length > 0,
@@ -342,15 +369,17 @@ export function useWorkbenchSession({
         history: live.history,
         error: live.generator.error,
         onDismissError: live.generator.dismissError,
-        referenceControls: {
-          available: true,
-          reference: live.referenceImage,
-          inpaint: live.inpaint,
-          onStartInpaintFile: live.onStartInpaintFromFile,
-          onResumeInpaint: live.onResumeInpaint,
-          onToggleInpaintEnabled: live.onToggleInpaintEnabled,
-          onDiscardInpaint: live.onDiscardInpaint,
-        },
+        referenceControls: isLocal
+          ? LOCAL_UNAVAILABLE_REFERENCE_CONTROLS
+          : {
+              available: true,
+              reference: live.referenceImage,
+              inpaint: live.inpaint,
+              onStartInpaintFile: live.onStartInpaintFromFile,
+              onResumeInpaint: live.onResumeInpaint,
+              onToggleInpaintEnabled: live.onToggleInpaintEnabled,
+              onDiscardInpaint: live.onDiscardInpaint,
+            },
       },
     };
   }, [live, notify, nsfwCheckEnabled, nsfwModel, onCopy, prompts]);
@@ -376,6 +405,7 @@ export function useWorkbenchSession({
         characterNegative: sandbox.characterNegative,
         onCharacterNegativeChange: sandbox.setCharacterNegative,
         generation: sandbox.generation,
+        provider: 'novelai',
         settingsReady: true,
         workspaceReady: true,
         canvasSize,
@@ -408,6 +438,8 @@ export function useWorkbenchSession({
         onCopy,
         mode: sandbox.generation.mode,
         characterNegative: sandbox.characterNegative,
+        provider: 'novelai',
+        localModel: 'sdxl',
       },
       generation: {
         generation: sandbox.generation,
@@ -418,6 +450,9 @@ export function useWorkbenchSession({
         blocker: null,
         onGenerate: sandbox.simulateGenerate,
         anlas: undefined,
+        provider: 'novelai',
+        localModel: 'sdxl',
+        sdServerUrl: '',
         onOpenSettings: tutorial.onOpenSettings,
         referenceCount: 0,
         activeReferences: [],
@@ -433,7 +468,7 @@ export function useWorkbenchSession({
         history: TUTORIAL_DISABLED_HISTORY,
         error: null,
         onDismissError: noop,
-        referenceControls: UNAVAILABLE_REFERENCE_CONTROLS,
+        referenceControls: TUTORIAL_UNAVAILABLE_REFERENCE_CONTROLS,
       },
     };
   }, [notify, nsfwCheckEnabled, nsfwModel, onCopy, prompts, sandbox, tutorial.onOpenSettings, tutorialGenerator]);

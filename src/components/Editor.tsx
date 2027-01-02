@@ -1,5 +1,5 @@
 import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { WeightSyntax, WorkTag, Workspace, WorkspaceCategoryKey } from '../types';
+import type { GenerationProviderId, WeightSyntax, WorkTag, Workspace, WorkspaceCategoryKey } from '../types';
 import type { Dictionary } from '../hooks/useDictionary';
 import {
   BASE,
@@ -101,6 +101,8 @@ interface Props {
   onCharacterNegativeChange: (value: string) => void;
   /** プリセットへ保存・復元する生成設定。 */
   generation?: GenerationSettings;
+  /** 生成先プロバイダ（ローカル時はキャラクター座標指定を無効化する）。 */
+  provider?: GenerationProviderId;
   /** 生成設定と共通キャラネガティブの読み込みが成功している。 */
   settingsReady?: boolean;
   /** 作業状態の読み込みと旧データの移行が終わっている。 */
@@ -130,6 +132,7 @@ export function Editor({
   characterNegative,
   onCharacterNegativeChange,
   generation = DEFAULT_GENERATION,
+  provider = 'novelai',
   settingsReady = true,
   workspaceReady = true,
   canvasSize,
@@ -403,6 +406,7 @@ export function Editor({
             onPoseAdded={handlePoseAdded}
             filter={tagFilter}
             enabledCount={enabledCount}
+            provider={provider}
             canvasSize={canvasSize}
             peerCenters={peerCenters}
             characterTargets={characterTargets}
