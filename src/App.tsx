@@ -19,6 +19,7 @@ import { useAnlas } from './hooks/useAnlas';
 import { useTagUndo, type UndoExtrasSync } from './hooks/useTagUndo';
 import { useImages, type GeneratedImage } from './hooks/useImages';
 import { useGenerator } from './hooks/useGenerator';
+import { useInpaintControls } from './hooks/useInpaintControls';
 import { useInpaintSession } from './hooks/useInpaintSession';
 import { useReferenceImage } from './hooks/useReferenceImage';
 import { usePresets } from './hooks/usePresets';
@@ -317,95 +318,25 @@ export default function App({ onResetAll }: { onResetAll: () => void }) {
     },
     [referenceImage.addFromBlob, openReferenceTab, show],
   );
-  const ensurePreciseReferenceOffForInpaint = useCallback(
-    async (okLabel = '一時 OFF にして開く'): Promise<boolean> => {
-      if (referenceImage.activeItems.length === 0) return true;
-      const ok = await dialogs.confirm(
-        'インペイントでは精密参照を使えません。精密参照を一時 OFF にして切り替えますか？',
-        { okLabel },
-      );
-      if (!ok) return false;
-      referenceImage.disableAll();
-      show('精密参照を一時 OFF にしました');
-      return true;
-    },
-    [referenceImage.activeItems.length, referenceImage.disableAll, dialogs, show],
-  );
-
-  // 精密参照を後から追加・ON にした場合はインペイントを自動で一時 OFF にする（相互排他）
-  const activeReferenceCount = referenceImage.activeItems.length;
-  const prevActiveReferenceCountRef = useRef(activeReferenceCount);
-  useEffect(() => {
-    const prev = prevActiveReferenceCountRef.current;
-    prevActiveReferenceCountRef.current = activeReferenceCount;
-    if (activeReferenceCount > prev && inpaint.activeSession) {
-      inpaint.setEnabled(false);
-      show('精密参照を有効にしたため、インペイントを一時 OFF にしました');
-    }
-  }, [activeReferenceCount, inpaint.activeSession, inpaint.setEnabled, show]);
-
   const collapseDock = useCallback(() => {
     setDockCollapse((n) => n + 1);
   }, []);
 
-  const handleStartInpaintFromImage = useCallback(
-    async (image: GeneratedImage) => {
-      if (!(await ensurePreciseReferenceOffForInpaint())) return;
-      const ok = await inpaint.startFromBlob(image.blob, `生成画像（シード ${image.seed}）`, {
-        width: image.width,
-        height: image.height,
-      });
-      if (ok) collapseDock();
-      else show('インペイント用の画像を読み込めませんでした');
-    },
-    [ensurePreciseReferenceOffForInpaint, inpaint.startFromBlob, collapseDock, show],
-  );
-
-  const handleStartInpaintFromFile = useCallback(
-    async (file: File) => {
-      if (!(await ensurePreciseReferenceOffForInpaint())) return;
-      const ok = await inpaint.startFromFile(file);
-      if (ok) collapseDock();
-      else show('インペイント用の画像を読み込めませんでした');
-    },
-    [ensurePreciseReferenceOffForInpaint, inpaint.startFromFile, collapseDock, show],
-  );
-
-  const handleResumeInpaint = useCallback(async () => {
-    if (!(await ensurePreciseReferenceOffForInpaint())) return;
-    collapseDock();
-    inpaint.resume();
-  }, [ensurePreciseReferenceOffForInpaint, collapseDock, inpaint.resume]);
-
-  const handleConfirmInpaint = useCallback(() => {
-    if (referenceImage.activeItems.length > 0) {
-      referenceImage.disableAll();
-    }
-    if (inpaint.confirm()) {
-      collapseDock();
-      show('インペイントを確定しました。「生成する」ボタンから実行できます');
-    }
-  }, [referenceImage.activeItems.length, referenceImage.disableAll, inpaint.confirm, collapseDock, show]);
-
-  const handleToggleInpaintEnabled = useCallback(
-    async (enabled: boolean) => {
-      if (enabled) {
-        if (!(await ensurePreciseReferenceOffForInpaint('一時 OFF にして有効化'))) return;
-      }
-      inpaint.setEnabled(enabled);
-    },
-    [ensurePreciseReferenceOffForInpaint, inpaint.setEnabled],
-  );
-
-  const handleDiscardInpaint = useCallback(async () => {
-    const ok = await dialogs.confirm(
-      'インペイントの一時保持データ（ベース画像とマスク）を完全に破棄しますか？',
-      { okLabel: '破棄', danger: true },
-    );
-    if (!ok) return;
-    inpaint.discard();
-    show('インペイントの一時保持データを破棄しました');
-  }, [dialogs, inpaint.discard, show]);
+  const {
+    handleConfirmInpaint,
+    onStartInpaintFromImage,
+    onStartInpaintFromFile,
+    onResumeInpaint,
+    onToggleInpaintEnabled,
+    onDiscardInpaint,
+    onDisableInpaint,
+  } = useInpaintControls({
+    inpaint,
+    referenceImage,
+    confirm: dialogs.confirm,
+    show,
+    collapseDock,
+  });
 
   const { blocker, startGenerate } = useGenerationControls({
     generator,
@@ -480,34 +411,6 @@ export default function App({ onResetAll }: { onResetAll: () => void }) {
 
   const headerRef = useRef<HTMLElement>(null);
   useHeaderHeight(headerRef);
-
-  const onStartInpaintFromImage = useCallback(
-    (img: GeneratedImage) => {
-      void handleStartInpaintFromImage(img);
-    },
-    [handleStartInpaintFromImage],
-  );
-  const onStartInpaintFromFile = useCallback(
-    (file: File) => {
-      void handleStartInpaintFromFile(file);
-    },
-    [handleStartInpaintFromFile],
-  );
-  const onResumeInpaint = useCallback(() => {
-    void handleResumeInpaint();
-  }, [handleResumeInpaint]);
-  const onToggleInpaintEnabled = useCallback(
-    (enabled: boolean) => {
-      void handleToggleInpaintEnabled(enabled);
-    },
-    [handleToggleInpaintEnabled],
-  );
-  const onDiscardInpaint = useCallback(() => {
-    void handleDiscardInpaint();
-  }, [handleDiscardInpaint]);
-  const onDisableInpaint = useCallback(() => {
-    inpaint.setEnabled(false);
-  }, [inpaint.setEnabled]);
 
   const tutorialActive = tutorialOverlay.active;
   const handleTutorialOpenSettings = useCallback(() => {
