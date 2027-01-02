@@ -14,6 +14,7 @@ import {
   CUSTOM_SIZE_SUGGESTIONS,
   DEFAULT_GENERATION,
   SIZE_PRESETS,
+  STEPS_MAX,
   adjustCustomHeight,
   adjustCustomWidth,
   diffGenerationSettings,
@@ -21,12 +22,14 @@ import {
   isValidFreeSize,
   modeLabel,
   normalizeGeneration,
+  normalizeSteps,
   resolveSize,
   samplerLabel,
   sizeLabel,
   sizeOf,
   toParams,
 } from '../src/lib/generation';
+import { SD_SERVER_LIMITS } from '../src/lib/sdServerConstants';
 import { isFreeGeneration } from '../src/lib/novelai';
 import {
   clearToken,
@@ -601,6 +604,58 @@ describe('generation settings', () => {
       before: { size: 'custom', customWidth: 896, customHeight: 1152 },
       after: { size: 'portrait', customWidth: undefined, customHeight: undefined },
     });
+  });
+
+  it('生成先ごとのステップ上限・寸法補正・サンプラー/スケジュール選択肢がルール定義に従う', () => {
+    expect(normalizeSteps(STEPS_MAX)).toBe(STEPS_MAX);
+    expect(normalizeSteps(STEPS_MAX, 'novelai')).toBe(STEPS_MAX);
+    expect(normalizeSteps(STEPS_MAX + 1, 'novelai')).toBe(STEPS_MAX);
+    expect(normalizeSteps(STEPS_MAX + 1)).toBe(STEPS_MAX);
+
+    expect(normalizeSteps(SD_SERVER_LIMITS.maxSteps, 'sd-server')).toBe(SD_SERVER_LIMITS.maxSteps);
+    expect(normalizeSteps(SD_SERVER_LIMITS.maxSteps + 1, 'sd-server')).toBe(SD_SERVER_LIMITS.maxSteps);
+
+    expect(resolveSize({ size: 'custom', customWidth: 900, customHeight: 1152 })).toEqual({ width: 896, height: 1152 });
+    expect(resolveSize({ size: 'custom', customWidth: 900, customHeight: 1152 }, 'novelai')).toEqual({ width: 896, height: 1152 });
+    expect(resolveSize({ size: 'custom', customWidth: 900, customHeight: 1152 }, 'sd-server')).toEqual({ width: 896, height: 1152 });
+
+    expect(resolveSize({ size: 'custom', customWidth: 1280, customHeight: 1280 }, 'novelai')).toEqual({ width: 1024, height: 1024 });
+    expect(resolveSize({ size: 'custom', customWidth: 1280, customHeight: 1280 }, 'sd-server')).toEqual({ width: 1280, height: 1280 });
+
+    expect(normalizeGeneration({ sampler: 'euler_a', noiseSchedule: 'simple' }, 'sd-server')).toMatchObject({
+      sampler: 'euler_a',
+      noiseSchedule: 'simple',
+    });
+    expect(normalizeGeneration({ sampler: 'unknown_sampler', noiseSchedule: 'unknown_schedule' }, 'sd-server')).toMatchObject({
+      sampler: DEFAULT_GENERATION.sampler,
+      noiseSchedule: DEFAULT_GENERATION.noiseSchedule,
+    });
+    expect(normalizeGeneration({ sampler: 'euler_a', noiseSchedule: 'simple' }, 'novelai')).toMatchObject({
+      sampler: 'k_euler_ancestral',
+      noiseSchedule: DEFAULT_GENERATION.noiseSchedule,
+    });
+    expect(normalizeGeneration({ sampler: 'unknown_sampler', noiseSchedule: 'simple' })).toEqual(
+      normalizeGeneration({ sampler: 'unknown_sampler', noiseSchedule: 'simple' }, 'novelai'),
+    );
+
+    const normalizedNovelai = normalizeGeneration(
+      { size: 'custom', customWidth: 1280, customHeight: 1280, steps: 99, sampler: 'euler_a', noiseSchedule: 'simple' },
+      'novelai',
+    );
+    expect(normalizeGeneration(normalizedNovelai, 'novelai')).toEqual(normalizedNovelai);
+
+    const normalizedLocal = normalizeGeneration(
+      { size: 'custom', customWidth: 1280, customHeight: 1280, steps: 999, sampler: 'dpmpp_2m', noiseSchedule: 'sgm_uniform' },
+      'sd-server',
+    );
+    expect(normalizeGeneration(normalizedLocal, 'sd-server')).toEqual(normalizedLocal);
+
+    const presetWithCustom = normalizeGeneration(
+      { size: 'portrait', customWidth: 1280, customHeight: 1280 },
+      'sd-server',
+    );
+    expect(presetWithCustom).not.toHaveProperty('customWidth');
+    expect(presetWithCustom).not.toHaveProperty('customHeight');
   });
 });
 
