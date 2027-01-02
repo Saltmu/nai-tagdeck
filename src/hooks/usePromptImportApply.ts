@@ -196,6 +196,7 @@ export function usePromptImportApply({
       const save = generationSaveForOverwrite(active, {
         generation: currentGeneration,
         characterNegativePrompt: currentSettings.characterNegativePrompt,
+        provider: currentSettings.generationProvider,
       });
       if (save && !settingsReadyRef.current) {
         notify('生成設定を読み込めていないため、適用を中止しました');
@@ -212,7 +213,7 @@ export function usePromptImportApply({
     if (onApplyPromptImport) {
       onApplyPromptImport(result, applyGeneration, snapshot);
     } else {
-      const plan = planPromptImportApply(snapshot, result, applyGeneration);
+      const plan = planPromptImportApply(snapshot, result, applyGeneration, currentSettings.generationProvider);
       dispatch({ type: 'replace', workspace: plan.workspace }, plan.extras);
       store.setActiveId(plan.activeId);
     }

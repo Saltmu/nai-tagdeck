@@ -348,6 +348,7 @@ export function Editor({
         onApplyPresetLoad={onApplyPresetLoad}
         notify={notify}
         generation={generation}
+        generationProvider={provider}
         characterNegativePrompt={characterNegative}
         settingsReady={settingsReady}
         workspaceReady={workspaceReady}

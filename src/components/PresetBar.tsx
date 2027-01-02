@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import type { Workspace } from '../types';
+import type { GenerationProviderId, Workspace } from '../types';
 import type { PresetStore } from '../hooks/usePresets';
 import type { UndoExtras } from '../hooks/useTagUndo';
 import { isImeComposing } from '../lib/browser';
@@ -33,6 +33,7 @@ interface Props {
   onApplyPresetLoad?: (preset: Preset, current: EditorSnapshot) => void;
   notify: (message: string) => void;
   generation: GenerationSettings;
+  generationProvider?: GenerationProviderId;
   characterNegativePrompt: string;
   /** 生成設定と共通キャラネガティブを IndexedDB から読み終えている。失敗時は false。 */
   settingsReady?: boolean;
@@ -48,6 +49,7 @@ export function PresetBar({
   onApplyPresetLoad,
   notify,
   generation,
+  generationProvider = 'novelai',
   characterNegativePrompt,
   settingsReady = true,
   workspaceReady = true,
@@ -60,6 +62,7 @@ export function PresetBar({
   const presetsRef = useRef(presets);
   const activeIdRef = useRef(activeId);
   const generationRef = useRef(generation);
+  const generationProviderRef = useRef(generationProvider);
   const characterNegativeRef = useRef(characterNegativePrompt);
   const settingsReadyRef = useRef(settingsReady);
   const workspaceReadyRef = useRef(workspaceReady);
@@ -67,6 +70,7 @@ export function PresetBar({
   presetsRef.current = presets;
   activeIdRef.current = activeId;
   generationRef.current = generation;
+  generationProviderRef.current = generationProvider;
   characterNegativeRef.current = characterNegativePrompt;
   settingsReadyRef.current = settingsReady;
   workspaceReadyRef.current = workspaceReady;
@@ -101,6 +105,7 @@ export function PresetBar({
     const save = generationSaveForOverwrite(target, {
       generation: snapshotGeneration,
       characterNegativePrompt: snapshotCharacterNegative,
+      provider: generationProviderRef.current,
     });
     if (save && !settingsReadyRef.current) {
       notify('生成設定を読み込めていないため、上書きできません');
@@ -184,7 +189,7 @@ export function PresetBar({
     if (onApplyPresetLoad) {
       onApplyPresetLoad(preset, snapshot);
     } else {
-      const plan = planPresetLoad(snapshot, preset);
+      const plan = planPresetLoad(snapshot, preset, generationProviderRef.current);
       dispatch({ type: 'replace', workspace: plan.workspace }, plan.extras);
       setActiveId(plan.activeId);
     }
@@ -205,7 +210,7 @@ export function PresetBar({
     }
     // 読み込み前は、チェックを外した扱いで既存の生成設定まで消さない。
     const save = choice.includeGeneration
-      ? { generation, characterNegativePrompt }
+      ? { generation, characterNegativePrompt, provider: generationProvider }
       : settingsReady
         ? null
         : undefined;
@@ -227,6 +232,7 @@ export function PresetBar({
     const save = generationSaveForOverwrite(active, {
       generation: generationRef.current,
       characterNegativePrompt: characterNegativeRef.current,
+      provider: generationProviderRef.current,
     });
     if (save && !settingsReadyRef.current) {
       notify('生成設定を読み込めていないため、上書きできません');
@@ -303,7 +309,7 @@ export function PresetBar({
           initialName={active?.name ?? ''}
           includeGeneration={active ? active.generation !== undefined : true}
           canIncludeGeneration={settingsReady}
-          summary={presetGenerationSummary(presetGenerationOf(generation))}
+          summary={presetGenerationSummary(presetGenerationOf(generation, generationProvider), generationProvider)}
           onCancel={() => setSaveOpen(false)}
           onSave={commitSave}
         />
@@ -429,7 +435,7 @@ function PresetSearch({ inputId, presets, active, onPick }: SearchProps) {
               onClick={() => pick(p)}
             >
               <span className="suggestion-tag">{p.name}</span>
-              {p.generation && <span className="chip preset-mode-chip">{modeLabel(p.generation.mode)}</span>}
+              {p.generation && <span className="chip preset-mode-chip">{p.generation.provider === 'sd-server' ? 'ローカル' : modeLabel(p.generation.mode)}</span>}
             </li>
           ))}
         </ul>

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseBackup, toBackupJSON } from '../src/lib/backup';
+import { planPresetLoad } from '../src/lib/editorCommands';
 import {
   DEFAULT_GENERATION,
   adjustCustomHeight,
@@ -10,6 +11,13 @@ import {
   sizeChangePatch,
   sizeLabel,
 } from '../src/lib/generation';
+import {
+  createPreset,
+  normalizePresets,
+  presetGenerationOf,
+  presetGenerationSummary,
+  samePreset,
+} from '../src/lib/presets';
 import { DEFAULT_SD_SERVER_URL } from '../src/lib/sdServer';
 import { DEFAULT_SETTINGS, isDefaultSettings, normalizeSettings } from '../src/lib/settings';
 import { emptyWorkspace } from '../src/lib/workspace';
@@ -166,5 +174,86 @@ describe('local provider settings normalization and backward compatibility', () 
     expect(parsedLocal.data.generation.steps).toBe(64);
     expect(parsedLocal.data.generation.sampler).toBe('dpm++2mv2');
     expect(parsedLocal.data.generation.noiseSchedule).toBe('ays');
+  });
+
+  it('preserves local generation settings through preset save, normalize, backup, and load', () => {
+    const localGen = normalizeGeneration(
+      {
+        ...DEFAULT_GENERATION,
+        size: 'custom',
+        customWidth: 1536,
+        customHeight: 1536,
+        steps: 80,
+        scale: 5.5,
+        sampler: 'dpm++2mv2',
+        noiseSchedule: 'ays',
+      },
+      'sd-server',
+    );
+    const ws = emptyWorkspace();
+
+    const preset = createPreset('ローカル高解像度', ws, {
+      generation: localGen,
+      characterNegativePrompt: '',
+      provider: 'sd-server',
+    });
+    expect(preset.generation).toMatchObject({
+      provider: 'sd-server',
+      size: 'custom',
+      customWidth: 1536,
+      customHeight: 1536,
+      steps: 80,
+      scale: 5.5,
+      sampler: 'dpm++2mv2',
+      noiseSchedule: 'ays',
+    });
+    expect(presetGenerationSummary(presetGenerationOf(localGen, 'sd-server'), 'sd-server')).toContain(
+      'ローカル · カスタム 1536×1536 · 80 steps',
+    );
+    expect(samePreset(preset, { workspace: ws, generation: localGen, characterNegativePrompt: '' })).toBe(true);
+
+    // Reloading presets (even with default novelai fallback) preserves saved sd-server settings
+    const [reloaded] = normalizePresets([preset]);
+    expect(reloaded?.generation).toEqual(preset.generation);
+
+    // Backup round-trip preserves sd-server presets even if active settings are novelai
+    const backupJson = toBackupJSON({
+      dictionary: [],
+      presets: [preset],
+      workspace: ws,
+      settings: DEFAULT_SETTINGS,
+      generation: DEFAULT_GENERATION,
+    });
+    const parsed = parseBackup(backupJson);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.data.presets[0]?.generation).toEqual(preset.generation);
+
+    // Loading the preset in sd-server mode reproduces local values without NovelAI clamping
+    const localPlan = planPresetLoad(
+      { workspace: ws, activeId: null, generation: DEFAULT_GENERATION, characterNegativePrompt: '' },
+      reloaded!,
+      'sd-server',
+    );
+    expect(localPlan.extras?.generation).toMatchObject({
+      size: 'custom',
+      customWidth: 1536,
+      customHeight: 1536,
+      steps: 80,
+      sampler: 'dpm++2mv2',
+      noiseSchedule: 'ays',
+    });
+    expect('provider' in (localPlan.extras?.generation ?? {})).toBe(false);
+
+    // Loading the same preset in novelai mode safely normalizes back to NovelAI limits
+    const naiPlan = planPresetLoad(
+      { workspace: ws, activeId: null, generation: DEFAULT_GENERATION, characterNegativePrompt: '' },
+      reloaded!,
+      'novelai',
+    );
+    expect(naiPlan.extras?.generation?.steps).toBe(50);
+    expect(
+      (naiPlan.extras?.generation?.customWidth ?? 0) * (naiPlan.extras?.generation?.customHeight ?? 0),
+    ).toBeLessThanOrEqual(1024 * 1024);
   });
 });

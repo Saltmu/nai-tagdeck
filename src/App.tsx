@@ -208,6 +208,7 @@ export default function App({ onResetAll }: { onResetAll: () => void }) {
     capture: () => ({
       characterNegativePrompt: settingsRef.current.characterNegativePrompt,
       generation: { ...generationRef.current },
+      provider: settingsRef.current.generationProvider,
     }),
     restore: (extras) => {
       if (extras.characterNegativePrompt !== undefined) {
@@ -225,6 +226,7 @@ export default function App({ onResetAll }: { onResetAll: () => void }) {
   const editorCommands = useEditorCommands({
     dispatch,
     setActiveId: presets.setActiveId,
+    provider: settings.generationProvider,
   });
   // 辞書・プリセット・設定と同時に置き換える経路。履歴は描画を待たずに捨てる。
   // 描画前の Ctrl+Z が、読み込み前の作業状態だけを戻すのを防ぐ。
