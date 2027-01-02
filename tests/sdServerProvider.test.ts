@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_GENERATION, SEED_MAX } from '../src/lib/generation';
+import { localPromptToNovelAI } from '../src/lib/localPrompt';
+import { parseTagList } from '../src/lib/prompt';
 import {
   buildSdServerImgGenRequest,
   describeSdServerError,
@@ -226,7 +228,7 @@ describe('createSdServerGenerationProvider', () => {
       seed: 555555,
       width: 1536,
       height: 1024,
-      prompt: '1girl, (blue eyes:1.2), red scarf',
+      prompt: '1girl, 1.2::blue eyes::, red scarf',
       negativePrompt: 'lowres, blurry',
       characterDetails: [],
       params: {
@@ -417,5 +419,64 @@ describe('createSdServerGenerationProvider', () => {
 
   it('タイムアウトエラーに対して分かりやすい文言を返す', () => {
     expect(describeSdServerError(new DOMException('timeout', 'TimeoutError'))).toContain('タイムアウト');
+  });
+
+  it('履歴メタデータのプロンプトは重みとエスケープ括弧を保った NovelAI 取り込み互換形式で記録する', () => {
+    const restored = localPromptToNovelAI('1girl, (blue eyes:1.2), (miku \\(vocaloid\\):1.15), shadow \\(dark\\)');
+    expect(restored).toBe('1girl, 1.2::blue eyes::, 1.15::miku (vocaloid)::, shadow (dark)');
+    expect(parseTagList(restored)).toEqual([
+      { tag: '1girl', weight: 1 },
+      { tag: 'blue eyes', weight: 1.2 },
+      { tag: 'miku (vocaloid)', weight: 1.15 },
+      { tag: 'shadow (dark)', weight: 1 },
+    ]);
+  });
+
+  it('実 fetch 同様に signal 中断で body 読み取りが失敗する応答でも、投入受付後のジョブ ID を回収して cancel を送る', async () => {
+    const controller = new AbortController();
+    const fetchMock = vi.fn<typeof fetch>(async (url, init) => {
+      const urlStr = String(url);
+      if (urlStr.endsWith('/sdcpp/v1/img_gen')) {
+        const fetchSignal = init?.signal;
+        // 応答ヘッダ到達直後にユーザー中断が起き、その後に body (.json()) が到着するケースを再現
+        queueMicrotask(() => controller.abort());
+        return {
+          ok: true,
+          status: 202,
+          headers: new Headers({ 'Content-Type': 'application/json' }),
+          async json() {
+            await Promise.resolve();
+            if (fetchSignal?.aborted) {
+              throw new DOMException('Body stream aborted', 'AbortError');
+            }
+            return { id: 'job_body_race', status: 'queued' };
+          },
+        } as unknown as Response;
+      }
+      if (urlStr.endsWith('/sdcpp/v1/jobs/job_body_race/cancel')) {
+        return jsonResponse({ id: 'job_body_race', cancel_requested: true }, 200);
+      }
+      throw new Error(`unexpected fetch: ${urlStr}`);
+    });
+
+    const provider = createSdServerGenerationProvider({
+      pollIntervalMs: 50,
+      fetchImpl: fetchMock,
+    });
+
+    await expect(
+      provider.generate(
+        { prompt: '1girl', negative: '', characters: [], settings: DEFAULT_GENERATION },
+        controller.signal,
+      ),
+    ).rejects.toMatchObject({ name: 'AbortError' });
+
+    // バックグラウンド回収マイクロタスクの完了を待つ
+    await new Promise((r) => setTimeout(r, 10));
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://127.0.0.1:8368/sdcpp/v1/jobs/job_body_race/cancel',
+      expect.objectContaining({ method: 'POST', credentials: 'omit' }),
+    );
   });
 });

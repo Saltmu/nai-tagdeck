@@ -1,7 +1,7 @@
 import type { Character, PromptCategoryKey, TagGroups, WorkTag, Workspace } from '../types';
 import { CHARACTER_CATEGORY_KEYS, PROMPT_CATEGORY_KEYS } from './categories';
 import { MAX_ENABLED_CHARACTERS } from './characterLimits';
-import { clampWeight, formatWeight, isNeutralWeight, parseTagList } from './prompt';
+import { clampWeight, formatTag, formatWeight, isNeutralWeight, parseTagList } from './prompt';
 
 export type LocalPromptModel = 'sdxl' | 'anima';
 
@@ -188,4 +188,97 @@ export function convertNovelAIPromptsToLocal(
     prompt: positiveParts.join(', '),
     negativePrompt: negativeParts.join(', '),
   };
+}
+
+const LOCAL_PROMPT_UNESCAPE_RE = /\\([\\()[\]])/g;
+
+/** `escapeLocalPromptTag` でエスケープされた文字を元のタグ文字列へ戻す。 */
+export function unescapeLocalPromptTag(tag: string): string {
+  return tag.replace(LOCAL_PROMPT_UNESCAPE_RE, '$1');
+}
+
+function splitLocalPromptTokens(text: string): string[] {
+  const tokens: string[] = [];
+  let current = '';
+  let depth = 0;
+  let escaped = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!;
+    if (escaped) {
+      current += ch;
+      escaped = false;
+      continue;
+    }
+    if (ch === '\\') {
+      current += ch;
+      escaped = true;
+      continue;
+    }
+    if (ch === '(' || ch === '[') {
+      depth++;
+      current += ch;
+      continue;
+    }
+    if ((ch === ')' || ch === ']') && depth > 0) {
+      depth--;
+      current += ch;
+      continue;
+    }
+    if (ch === ',' && depth === 0) {
+      const trimmed = current.trim();
+      if (trimmed) tokens.push(trimmed);
+      current = '';
+      continue;
+    }
+    current += ch;
+  }
+  const tail = current.trim();
+  if (tail) tokens.push(tail);
+  return tokens;
+}
+
+function findUnescapedLastColon(inner: string): number {
+  let escaped = false;
+  let lastColon = -1;
+  for (let i = 0; i < inner.length; i++) {
+    const ch = inner[i]!;
+    if (escaped) {
+      escaped = false;
+      continue;
+    }
+    if (ch === '\\') {
+      escaped = true;
+      continue;
+    }
+    if (ch === ':') lastColon = i;
+  }
+  return lastColon;
+}
+
+/**
+ * ローカル生成（`parse_prompt_attention` 形式）のプロンプト文字列を、
+ * 履歴取り込み（`parseTagList`）互換の NovelAI 記法へ戻す。
+ */
+export function localPromptToNovelAI(text: string): string {
+  const tokens = splitLocalPromptTokens(text);
+  const out: string[] = [];
+  for (const token of tokens) {
+    if (token.startsWith('(') && token.endsWith(')') && !token.endsWith('\\)')) {
+      const inner = token.slice(1, -1);
+      const colonIdx = findUnescapedLastColon(inner);
+      if (colonIdx > 0) {
+        const weightStr = inner.slice(colonIdx + 1).trim();
+        if (/^[+-]?\d+(?:\.\d+)?$/.test(weightStr)) {
+          const weight = Number(weightStr);
+          const rawTag = unescapeLocalPromptTag(inner.slice(0, colonIdx).trim());
+          if (rawTag && Number.isFinite(weight)) {
+            out.push(formatTag(rawTag, clampWeight(weight), 'numeric'));
+            continue;
+          }
+        }
+      }
+    }
+    out.push(unescapeLocalPromptTag(token));
+  }
+  return out.join(', ');
 }

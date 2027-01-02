@@ -6,7 +6,7 @@ import type {
   GenerationProviderInput,
   GenerationProviderOutput,
 } from './generationProvider';
-import type { LocalPromptModel } from './localPrompt';
+import { localPromptToNovelAI, type LocalPromptModel } from './localPrompt';
 import { randomSeed } from './novelai';
 import {
   buildSdServerImgGenRequest,
@@ -95,8 +95,8 @@ export function createSdServerGenerationProvider(config: SdServerProviderConfig 
           seed: body.seed,
           width: body.width,
           height: body.height,
-          prompt: body.prompt,
-          negativePrompt: body.negative_prompt,
+          prompt: localPromptToNovelAI(body.prompt),
+          negativePrompt: localPromptToNovelAI(body.negative_prompt),
           // 結合済みプロンプトとの重複復元を防ぐため、単一プロンプト送信時は空配列で記録する
           characterDetails: [],
           params,

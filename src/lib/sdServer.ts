@@ -532,30 +532,77 @@ export async function requestSdServerImages(
 
   let activeJobId: string | null = null;
   let cancelNotified = false;
-  const triggerCancelIfNeeded = () => {
-    if (!activeJobId || cancelNotified) return;
+  const triggerCancelForJob = (jobId: string) => {
+    if (!jobId || cancelNotified) return;
     cancelNotified = true;
-    void notifyJobCancel(fetchImpl, baseUrl, activeJobId, options.apiKey);
+    void notifyJobCancel(fetchImpl, baseUrl, jobId, options.apiKey);
+  };
+  const triggerCancelIfNeeded = () => {
+    if (activeJobId) triggerCancelForJob(activeJobId);
+  };
+
+  // ジョブ投入リクエストは userSignal から分離し、投入受付直後に中断されても
+  // 応答 JSON からジョブ ID を読み取って cancel を通知できるようにする
+  const { signal: submitSignal, cleanup: cleanupSubmitSignal } = createScopedSignal(undefined, timeoutMs);
+
+  const raceWithRequestSignal = <T>(promise: Promise<T>): Promise<T> => {
+    if (!requestSignal) return promise;
+    if (requestSignal.aborted) return Promise.reject(createAbortError(requestSignal));
+    return new Promise<T>((resolve, reject) => {
+      const onAbort = () => reject(createAbortError(requestSignal));
+      requestSignal.addEventListener('abort', onAbort, { once: true });
+      promise.then(
+        (value) => {
+          requestSignal.removeEventListener('abort', onAbort);
+          resolve(value);
+        },
+        (err) => {
+          requestSignal.removeEventListener('abort', onAbort);
+          reject(err);
+        },
+      );
+    });
   };
 
   try {
-    const submitRes = await fetchImpl(`${baseUrl}/sdcpp/v1/img_gen`, {
+    const submitPromise = fetchImpl(`${baseUrl}/sdcpp/v1/img_gen`, {
       method: 'POST',
       headers: buildHeaders(options.apiKey, true),
       body: JSON.stringify(body),
-      signal: requestSignal,
+      signal: submitSignal,
       credentials: 'omit',
       cache: 'no-store',
       referrerPolicy: 'no-referrer',
     });
-    if (!submitRes.ok) {
-      const err = await readSdServerError(submitRes, requestSignal);
+
+    // 投入中に中断された場合でも、サーバーが 202 を返していればバックグラウンドで job.id を回収して cancel する
+    const parsedSubmitPromise = submitPromise.then(async (res) => {
+      if (!res.ok) {
+        const err = await readSdServerError(res, submitSignal);
+        return { ok: false as const, status: res.status, err };
+      }
+      const parsedJob = await parseJsonObject(res);
+      if (
+        requestSignal?.aborted &&
+        typeof parsedJob.id === 'string' &&
+        parsedJob.id.trim() &&
+        parsedJob.status !== 'completed'
+      ) {
+        triggerCancelForJob(parsedJob.id);
+      }
+      return { ok: true as const, job: parsedJob };
+    });
+    // バックグラウンド回収時の未処理 rejection を防ぐ
+    parsedSubmitPromise.catch(() => {});
+
+    const submitted = await raceWithRequestSignal(parsedSubmitPromise);
+    cleanupSubmitSignal();
+    if (!submitted.ok) {
       if (requestSignal?.aborted) throw createAbortError(requestSignal);
-      throw new SdServerError(submitRes.status, err.message, err.code);
+      throw new SdServerError(submitted.status, submitted.err.message, submitted.err.code);
     }
 
-    // 投入直後に中断された場合でもジョブ ID を取得してキャンセル通知できるよう、先に JSON を読む
-    let job = await parseJsonObject(submitRes);
+    let job = submitted.job;
     if (typeof job.id === 'string' && job.id.trim()) {
       activeJobId = job.id;
     }
@@ -615,6 +662,7 @@ export async function requestSdServerImages(
     }
     throw err;
   } finally {
+    cleanupSubmitSignal();
     cleanup();
   }
 }
