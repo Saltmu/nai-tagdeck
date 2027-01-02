@@ -771,6 +771,7 @@ export default function App({ onResetAll }: { onResetAll: () => void }) {
             <PromptImportDialog
               source={promptImport.promptSource}
               entries={dictionary.entries}
+              provider={settings.generationProvider}
               onCancel={promptImport.closePromptImport}
               onApply={promptImport.applyPrompt}
             />

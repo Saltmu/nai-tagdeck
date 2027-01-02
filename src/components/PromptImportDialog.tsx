@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { GeneratedImage } from '../hooks/useImages';
-import type { DictEntry, TagGroups } from '../types';
+import type { DictEntry, GenerationProviderId, TagGroups } from '../types';
 import { categoryLabel, PROMPT_CATEGORY_KEYS } from '../lib/categories';
 import { MAX_ENABLED_CHARACTERS } from '../lib/characterLimits';
 import { readPromptImportWithFallback, type PromptImport } from '../lib/promptImport';
@@ -15,11 +15,12 @@ export interface PromptSource {
 interface Props {
   source: PromptSource;
   entries: readonly DictEntry[];
+  provider?: GenerationProviderId;
   onCancel: () => void;
   onApply: (result: PromptImport, applyGeneration: boolean) => boolean | Promise<boolean>;
 }
 
-type ImportState = { source: PromptSource; entries: readonly DictEntry[] } &
+type ImportState = { source: PromptSource; entries: readonly DictEntry[]; provider: GenerationProviderId } &
   ({ result: PromptImport } | { error: string });
 
 function TagSummary({ groups }: { groups: TagGroups }) {
@@ -35,7 +36,7 @@ function TagSummary({ groups }: { groups: TagGroups }) {
   );
 }
 
-export function PromptImportDialog({ source, entries, onCancel, onApply }: Props) {
+export function PromptImportDialog({ source, entries, provider = 'novelai', onCancel, onApply }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const id = useId();
   const [read, setRead] = useState<ImportState | null>(null);
@@ -55,16 +56,16 @@ export function PromptImportDialog({ source, entries, onCancel, onApply }: Props
   }, [busy]);
   useEffect(() => {
     let current = true;
-    void readPromptImportWithFallback(source, entries).then(
-      (result) => { if (current) setRead({ source, entries, result }); },
+    void readPromptImportWithFallback(source, entries, provider).then(
+      (result) => { if (current) setRead({ source, entries, provider, result }); },
       (error: unknown) => {
-        if (current) setRead({ source, entries, error: error instanceof Error ? error.message : '画像を読み取れませんでした' });
+        if (current) setRead({ source, entries, provider, error: error instanceof Error ? error.message : '画像を読み取れませんでした' });
       },
     );
     return () => { current = false; };
-  }, [entries, source]);
+  }, [entries, provider, source]);
 
-  const state = read?.source === source && read.entries === entries ? read : null;
+  const state = read?.source === source && read.entries === entries && read.provider === provider ? read : null;
   const result = state && 'result' in state ? state.result : undefined;
   const error = state && 'error' in state ? state.error : undefined;
   const settingsAvailable = !!result?.generation.labels.length;

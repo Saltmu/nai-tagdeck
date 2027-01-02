@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseBackup, toBackupJSON } from '../src/lib/backup';
-import { planPresetLoad } from '../src/lib/editorCommands';
+import { planPresetLoad, planPromptImportApply } from '../src/lib/editorCommands';
+import { promptImportFromGeneratedImage } from '../src/lib/promptImport';
 import {
   DEFAULT_GENERATION,
   adjustCustomHeight,
@@ -255,5 +256,65 @@ describe('local provider settings normalization and backward compatibility', () 
     expect(
       (naiPlan.extras?.generation?.customWidth ?? 0) * (naiPlan.extras?.generation?.customHeight ?? 0),
     ).toBeLessThanOrEqual(1024 * 1024);
+  });
+
+  it('preserves local generation values when importing from a local history image', () => {
+    const historyImage = {
+      id: 'img-local-1',
+      url: 'blob:local-1',
+      blob: new Blob([new Uint8Array([1, 2, 3])], { type: 'image/png' }),
+      createdAt: Date.now(),
+      seed: 12345,
+      prompt: 'masterpiece, 1girl',
+      negativePrompt: 'lowres',
+      characterPrompts: [],
+      width: 1536,
+      height: 1536,
+      pinned: false,
+      downloaded: false,
+      params: {
+        mode: 'anime' as const,
+        steps: 80,
+        scale: 5.5,
+        sampler: 'dpm++2mv2',
+        noiseSchedule: 'ays',
+        cfgRescale: 0,
+        dynamicThresholding: false,
+      },
+    };
+
+    const importedLocal = promptImportFromGeneratedImage(historyImage, [], 'sd-server');
+    expect(importedLocal.generation.values).toMatchObject({
+      size: 'custom',
+      customWidth: 1536,
+      customHeight: 1536,
+      steps: 80,
+      scale: 5.5,
+      sampler: 'dpm++2mv2',
+      noiseSchedule: 'ays',
+      seed: 12345,
+    });
+    expect(importedLocal.generation.skipped).toEqual([]);
+
+    const applied = planPromptImportApply(
+      { workspace: emptyWorkspace(), activeId: null, generation: DEFAULT_GENERATION, characterNegativePrompt: '' },
+      importedLocal,
+      true,
+      'sd-server',
+    );
+    expect(applied.extras?.generation).toMatchObject({
+      size: 'custom',
+      customWidth: 1536,
+      customHeight: 1536,
+      steps: 80,
+      sampler: 'dpm++2mv2',
+      noiseSchedule: 'ays',
+    });
+
+    // Under NovelAI provider, out-of-range local size/steps/sampler/schedule remain skipped
+    const importedNai = promptImportFromGeneratedImage(historyImage, [], 'novelai');
+    expect(importedNai.generation.skipped).toEqual(
+      expect.arrayContaining(['サイズ', 'ステップ', 'サンプラー', 'ノイズスケジュール']),
+    );
   });
 });

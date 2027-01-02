@@ -1,9 +1,10 @@
 import type { GeneratedImage } from '../hooks/useImages';
-import type { DictEntry, PromptCategoryKey, TagGroups, WorkTag } from '../types';
+import type { DictEntry, GenerationProviderId, PromptCategoryKey, TagGroups, WorkTag } from '../types';
 import { CHARACTER_CATEGORY_KEYS, PROMPT_CATEGORY_KEYS } from './categories';
 import { MAX_CHARACTERS, MAX_ENABLED_CHARACTERS } from './characterLimits';
 import {
-  NOISE_SCHEDULES, SAMPLERS, SCALE_MAX, SCALE_MIN, SIZE_PRESETS, isValidFreeSize, normalizeCfgRescale, normalizeScale, normalizeSeed, normalizeSteps,
+  LOCAL_ALLOWED_SAMPLERS, LOCAL_ALLOWED_SCHEDULERS, NOISE_SCHEDULES, SAMPLERS, SCALE_MAX, SCALE_MIN, SIZE_PRESETS,
+  isValidFreeSize, isValidLocalSize, normalizeCfgRescale, normalizeScale, normalizeSeed, normalizeSteps, samplerLabel,
   type GenerationSettings,
 } from './generation';
 import { newId } from './id';
@@ -40,7 +41,12 @@ function readCenter(centers: unknown): { x: number; y: number } | undefined {
 
 const FUR_DATASET_PREFIX = /^\s*(fur[\s_]+dataset)(?:\s*[,\n]+\s*|\s*$)/i;
 
-function generationFrom(comment: Fields, isFurry: boolean, explicitMode?: GenerationMode): PromptImportGeneration {
+function generationFrom(
+  comment: Fields,
+  isFurry: boolean,
+  explicitMode?: GenerationMode,
+  provider: GenerationProviderId = 'novelai',
+): PromptImportGeneration {
   const values: Partial<GenerationSettings> = {};
   const labels: string[] = [];
   const skipped: string[] = [];
@@ -59,17 +65,28 @@ function generationFrom(comment: Fields, isFurry: boolean, explicitMode?: Genera
     add('mode', '生成モード', 'furry', 'ケモノ');
   }
   const size = SIZE_PRESETS.find((s) => s.width === comment.width && s.height === comment.height);
-  const customSize = !size && isValidFreeSize(comment.width, comment.height)
+  const validCustomSize = provider === 'sd-server'
+    ? isValidLocalSize(comment.width, comment.height)
+    : isValidFreeSize(comment.width, comment.height);
+  const customSize = !size && validCustomSize
     ? { width: comment.width as number, height: comment.height as number }
     : undefined;
   const seed = normalizeSeed(comment.seed);
-  const steps = normalizeSteps(comment.steps);
+  const steps = normalizeSteps(comment.steps, provider);
   const scale = typeof comment.scale === 'number' && Number.isFinite(comment.scale) &&
     comment.scale >= SCALE_MIN && comment.scale <= SCALE_MAX
     ? normalizeScale(comment.scale)
     : undefined;
-  const sampler = SAMPLERS.find((s) => s.value === comment.sampler);
-  const schedule = NOISE_SCHEDULES.find((s) => s === comment.noise_schedule);
+  const sampler = provider === 'sd-server'
+    ? (typeof comment.sampler === 'string' && LOCAL_ALLOWED_SAMPLERS.includes(comment.sampler)
+        ? { value: comment.sampler, label: samplerLabel(comment.sampler) }
+        : undefined)
+    : SAMPLERS.find((s) => s.value === comment.sampler);
+  const schedule = provider === 'sd-server'
+    ? (typeof comment.noise_schedule === 'string' && LOCAL_ALLOWED_SCHEDULERS.includes(comment.noise_schedule)
+        ? comment.noise_schedule
+        : undefined)
+    : NOISE_SCHEDULES.find((s) => s === comment.noise_schedule);
   add('seed', 'シード', seed !== null && seed === comment.seed ? seed : undefined);
   if (customSize) {
     values.customWidth = customSize.width;
@@ -106,6 +123,7 @@ interface AssembleInput {
   useCoordinates: boolean;
   generationFields: Fields;
   explicitMode?: GenerationMode;
+  provider?: GenerationProviderId;
   model?: string;
   extraNotes?: readonly string[];
 }
@@ -210,10 +228,14 @@ function assemblePromptImport(input: AssembleInput, entries: readonly DictEntry[
   }
   if (explicitMode === undefined && !isFurry) notes.push('生成モード（アニメ／ケモノ）は現在の設定を使います。');
 
-  return { base, furDataset, characters, negative, characterNegative, generation: generationFrom(generationFields, isFurry, explicitMode), notes };
+  return { base, furDataset, characters, negative, characterNegative, generation: generationFrom(generationFields, isFurry, explicitMode, input.provider), notes };
 }
 
-export async function readPromptImport(blob: Blob, entries: readonly DictEntry[]): Promise<PromptImport> {
+export async function readPromptImport(
+  blob: Blob,
+  entries: readonly DictEntry[],
+  provider: GenerationProviderId = 'novelai',
+): Promise<PromptImport> {
   const metadata = await readPngMetadata(blob);
   if (metadata.Comment === undefined) {
     throw new Error('PNG に NovelAI の生成情報が見つかりませんでした');
@@ -261,6 +283,7 @@ export async function readPromptImport(blob: Blob, entries: readonly DictEntry[]
     rawNegativeCharacters: Array.isArray(rawNegativeChars) ? rawNegativeChars : undefined,
     useCoordinates,
     generationFields: comment,
+    provider,
     model,
   }, entries);
 }
@@ -269,7 +292,11 @@ export async function readPromptImport(blob: Blob, entries: readonly DictEntry[]
  * アプリ内履歴に保持している送信情報から PromptImport を組み立てる。
  * PNG メタデータが読めない履歴画像（WebP 化・メタデータ欠落など）のフォールバック用。
  */
-export function promptImportFromGeneratedImage(image: GeneratedImage, entries: readonly DictEntry[]): PromptImport {
+export function promptImportFromGeneratedImage(
+  image: GeneratedImage,
+  entries: readonly DictEntry[],
+  provider: GenerationProviderId = 'novelai',
+): PromptImport {
   const details = image.characterDetails;
   const positiveCharacters = details !== undefined
     ? details.map((detail) => ({ text: detail.prompt, center: detail.center }))
@@ -298,6 +325,7 @@ export function promptImportFromGeneratedImage(image: GeneratedImage, entries: r
     useCoordinates,
     generationFields,
     explicitMode: params?.mode,
+    provider,
     extraNotes: ['画像から生成情報を読み取れなかったため、履歴に保持していた送信情報から読み込みました。'],
   }, entries);
 }
@@ -310,11 +338,12 @@ export function promptImportFromGeneratedImage(image: GeneratedImage, entries: r
 export async function readPromptImportWithFallback(
   source: { blob: Blob; fallbackImage?: GeneratedImage },
   entries: readonly DictEntry[],
+  provider: GenerationProviderId = 'novelai',
 ): Promise<PromptImport> {
   try {
-    return await readPromptImport(source.blob, entries);
+    return await readPromptImport(source.blob, entries, provider);
   } catch (error) {
     if (!source.fallbackImage) throw error;
-    return promptImportFromGeneratedImage(source.fallbackImage, entries);
+    return promptImportFromGeneratedImage(source.fallbackImage, entries, provider);
   }
 }

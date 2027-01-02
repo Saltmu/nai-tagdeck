@@ -67,12 +67,12 @@ export function samplerLabel(sampler: string): string {
 
 export const NOISE_SCHEDULES = ['karras', 'exponential', 'polyexponential'] as const;
 
-const LOCAL_ALLOWED_SAMPLERS: readonly string[] = [
+export const LOCAL_ALLOWED_SAMPLERS: readonly string[] = [
   ...SAMPLERS.map((s) => s.value),
   ...SD_SERVER_SAMPLERS,
 ];
 
-const LOCAL_ALLOWED_SCHEDULERS: readonly string[] = [
+export const LOCAL_ALLOWED_SCHEDULERS: readonly string[] = [
   ...NOISE_SCHEDULES,
   ...SD_SERVER_SCHEDULERS,
 ];
@@ -212,6 +212,21 @@ export function fitFreeSize(width: unknown, height: unknown): { width: number; h
  * ローカル生成（sd-server）向けのカスタム寸法補正。
  * NovelAI の無料枠制限は適用せず、sd-server の上限範囲内で 64 の倍数にそろえる。
  */
+/** sd-server の生成でそのまま使えるカスタム寸法か（64 の倍数、最小〜最大範囲内）。 */
+export function isValidLocalSize(width: unknown, height: unknown): boolean {
+  if (typeof width !== 'number' || typeof height !== 'number') return false;
+  if (!Number.isInteger(width) || !Number.isInteger(height)) return false;
+  return (
+    width >= SD_SERVER_LIMITS.minSide &&
+    width <= SD_SERVER_LIMITS.maxSide &&
+    height >= SD_SERVER_LIMITS.minSide &&
+    height <= SD_SERVER_LIMITS.maxSide &&
+    width * height <= SD_SERVER_LIMITS.maxPixels &&
+    width % SD_SERVER_LIMITS.sizeStep === 0 &&
+    height % SD_SERVER_LIMITS.sizeStep === 0
+  );
+}
+
 export function fitLocalSize(width: unknown, height: unknown): { width: number; height: number } {
   return fitSizeWithLimits(width, height, SD_SERVER_LIMITS, {
     width: SD_SERVER_DEFAULT_SIZE.width,
