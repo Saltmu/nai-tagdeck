@@ -285,7 +285,7 @@ describe('security headers', () => {
       'https://127.0.0.1:*',
       'https://localhost:*',
     ]);
-    expect(viteConfig.server?.proxy).toBeUndefined();
+    expect(createSdServerProxy(false)).toBeUndefined();
     expect(viteConfig.preview?.proxy).toEqual({});
 
     const proxy = createSdServerProxy(true);
