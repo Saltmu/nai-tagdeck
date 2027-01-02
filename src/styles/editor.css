@@ -119,11 +119,17 @@
 
 /* ノイズレスなタグ一覧（外枠線を廃止し、控えめな行間ヘアライン＋ホバーハイライト） */
 .tag-list {
+  position: relative;
   list-style: none;
   margin: 0.45rem 0 0;
   padding: 0;
   display: flex;
   flex-direction: column;
+}
+
+.tag-list.is-reordering {
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .tag-row {
@@ -500,4 +506,114 @@
 
 .editor-footer-hint {
   margin-top: 0.75rem;
+}
+
+/* 長押し並べ替え・ドラッグ中のフィードバックと半透明フロート表示 */
+.tag-row.is-long-pressable {
+  -webkit-touch-callout: none;
+}
+
+.tag-row.is-pressing {
+  background: var(--surface-hover);
+  border-top-color: transparent;
+  transform: scale(0.992);
+  user-select: none;
+  -webkit-user-select: none;
+  transition: transform var(--motion-fast), background-color var(--motion-fast), border-color var(--motion-fast);
+}
+
+.tag-row.is-pressing + .tag-row,
+.tag-row.is-drag-source + .tag-row {
+  border-top-color: transparent;
+}
+
+.tag-row.is-drag-source {
+  opacity: 0.28;
+  border: 1px dashed var(--accent-border);
+  background: var(--accent-soft);
+}
+
+.tag-drag-ghost {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: var(--z-drag-ghost);
+  pointer-events: none;
+  will-change: transform;
+}
+
+.tag-drag-ghost-inner {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  min-height: inherit;
+  padding: 0.35rem 0.6rem;
+  border: 1px solid var(--accent-border);
+  border-radius: var(--radius-md);
+  background: var(--surface-overlay);
+  backdrop-filter: blur(var(--blur-overlay));
+  -webkit-backdrop-filter: blur(var(--blur-overlay));
+  box-shadow: var(--shadow-pop);
+  color: var(--text);
+  opacity: 0.86;
+  transform: scale(1.02);
+  animation: tag-ghost-lift 160ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.tag-drag-ghost.is-off .tag-drag-ghost-inner {
+  opacity: 0.68;
+}
+
+.tag-drag-ghost.is-off .tag-name {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.tag-drag-ghost-grip {
+  flex: none;
+  color: var(--accent);
+  font-size: var(--text-sm);
+  font-weight: 700;
+  letter-spacing: -0.08em;
+  line-height: 1;
+}
+
+.tag-drag-ghost-weight {
+  flex: none;
+  margin-inline-start: auto;
+  padding: 0.12rem 0.45rem;
+  border-radius: var(--radius-pill);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.tag-drag-ghost-weight.is-weighted {
+  border: 1px solid var(--status-weight-border);
+  background: var(--status-weight-soft);
+  color: var(--status-weight);
+}
+
+.tag-drag-ghost-weight.is-negative {
+  border: 1px solid var(--status-danger-border);
+  background: var(--status-danger-soft);
+  color: var(--status-danger);
+}
+
+@keyframes tag-ghost-lift {
+  from {
+    opacity: 0.72;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0.86;
+    transform: scale(1.02);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tag-row.is-pressing,
+  .tag-drag-ghost-inner {
+    transform: none;
+  }
 }

@@ -124,6 +124,7 @@
   --neon-glow-strong: rgb(168 85 247 / 0.3);
   --neon-surface: rgb(255 255 255 / 0.95);
   --z-toast: 70;
+  --z-drag-ghost: 75; /* 長押し／並べ替えドラッグ中にフロート表示するタグ行 */
   --z-tutorial-backdrop: 80;
   --z-tutorial-spotlight: 82;
   --z-tutorial-popover: 85;

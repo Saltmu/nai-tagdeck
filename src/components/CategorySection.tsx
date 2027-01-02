@@ -1,4 +1,5 @@
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type RefObject } from 'react';
+import { createPortal } from 'react-dom';
 import type { CategoryKey, DictEntry, PromptCategoryKey, TagGroups, TargetId, WeightSyntax, WorkTag, WorkspaceCategoryKey } from '../types';
 import { BASE, type WorkspaceAction } from '../lib/workspace';
 import {
@@ -9,13 +10,14 @@ import {
   categoryLabel,
   editorGroupLabel,
 } from '../lib/categories';
-import { buildCategoryPrompt, buildPrompt, parseTagList } from '../lib/prompt';
+import { buildCategoryPrompt, buildPrompt, isNeutralWeight, parseTagList } from '../lib/prompt';
 import { useCategoryOpen } from '../hooks/useCategoryOpen';
+import { useFlipList } from '../hooks/useFlipList';
 import { normalize } from '../lib/tagText';
 import { isTagFilterActive, buildTagAliasMap, resolveTagAliases, visibleWorkTags, type TagFilter } from '../lib/tagSearch';
 import type { PromptTagCategory } from '../lib/tagClassification';
 import type { RegisterTagDraft } from '../hooks/useTagRegistration';
-import { TagRow, type MoveTargetGroup } from './TagRow';
+import { TagRow, type DragStartPayload, type MoveTargetGroup } from './TagRow';
 import { TagInput, type TagInputDraft } from './TagInput';
 import { CheckIcon, CopyIcon, PasteIcon, SortIcon, ToggleAllIcon } from './icons';
 
@@ -27,6 +29,18 @@ export interface BaseCategorySuggestion {
 interface DisplayTagItem {
   tag: WorkTag;
   category: WorkspaceCategoryKey;
+}
+
+interface DragOverlayState {
+  rowKey: string;
+  id: string;
+  tag: WorkTag;
+  aliases: readonly string[];
+  width: number;
+  height: number;
+  left: number;
+  offsetY: number;
+  clientY: number;
 }
 
 interface Props {
@@ -102,6 +116,7 @@ export const CategorySection = memo(function CategorySection({
 }: Props) {
   const [open, toggleOpen] = useCategoryOpen(target, category);
   const [sorting, setSorting] = useState(false);
+  const [dragOverlay, setDragOverlay] = useState<DragOverlayState | null>(null);
   const isGrouped = Boolean(groupCategories && groupCategories.length > 0 && tagsByCategory);
   const memberCategories = useMemo<readonly WorkspaceCategoryKey[]>(
     () => (isGrouped && groupCategories ? groupCategories : [category]),
@@ -128,19 +143,30 @@ export const CategorySection = memo(function CategorySection({
     return allItems.filter((item) => visibleSet.has(item.tag));
   }, [filtering, allItems, allTags, appliedFilter, resolvedAliasMap]);
 
-  useEffect(() => {
-    if (filtering) setSorting(false);
-  }, [filtering]);
   const [suggesting, setSuggesting] = useState(false);
   const canSort = allItems.length > 1;
+
+  useEffect(() => {
+    if (filtering) {
+      setSorting(false);
+      setDragOverlay(null);
+    }
+  }, [filtering]);
+
+  useEffect(() => {
+    if (!open || !canSort) setDragOverlay(null);
+  }, [open, canSort]);
+
   const listRef = useRef<HTMLUListElement>(null);
   const internalDraftRef = useRef<TagInputDraft>({ text: '', picked: null });
   const draftRef = externalDraftRef ?? internalDraftRef;
   const itemsRef = useRef(allItems);
   const tagsByCategoryRef = useRef(tagsByCategory);
+  const aliasMapRef = useRef(resolvedAliasMap);
   useLayoutEffect(() => {
     itemsRef.current = allItems;
     tagsByCategoryRef.current = tagsByCategory;
+    aliasMapRef.current = resolvedAliasMap;
   });
 
   // 集約グループ内で辞書に一致するタグを対応する内部カテゴリへ振り分ける索引
@@ -182,6 +208,20 @@ export const CategorySection = memo(function CategorySection({
     }
     return dupes;
   }, [allItems]);
+
+  const duplicateIdsRef = useRef(duplicateIds);
+  useLayoutEffect(() => {
+    duplicateIdsRef.current = duplicateIds;
+  });
+
+  const orderSignature = useMemo(
+    () =>
+      visibleItems
+        .map(({ tag: t, category: itemCat }) => (duplicateIds.has(t.id) ? `${itemCat}:${t.id}` : t.id))
+        .join('|'),
+    [visibleItems, duplicateIds],
+  );
+  const { capture: captureFlip } = useFlipList(listRef, orderSignature, dragOverlay?.rowKey ?? null);
 
   const bodyId = useId();
   const label = title ?? categoryLabel(category);
@@ -278,7 +318,9 @@ export const CategorySection = memo(function CategorySection({
         onRemove: (id: string) => void;
         onMoveTag: (id: string, toTarget: TargetId, toCategory: PromptCategoryKey) => void;
         onMove: (id: string, delta: -1 | 1) => void;
+        onDragStart: (id: string, payload: DragStartPayload) => void;
         onDrag: (id: string, clientY: number) => void;
+        onDragEnd: (id: string) => void;
       }
     >();
     for (const cat of memberCategories) {
@@ -318,6 +360,7 @@ export const CategorySection = memo(function CategorySection({
           const src = current[from]!;
           const dst = current[to]!;
           if (src.category === dst.category) {
+            captureFlip();
             dispatch({ type: 'move', target, category: src.category, id, delta });
             return;
           }
@@ -326,6 +369,7 @@ export const CategorySection = memo(function CategorySection({
             const destIdx = destList.findIndex((t) => t.id === dst.tag.id);
             if (destIdx < 0) return;
             const insertIndex = delta > 0 ? destIdx + 1 : destIdx;
+            captureFlip();
             dispatch({
               type: 'moveTag',
               fromTarget: target,
@@ -338,12 +382,45 @@ export const CategorySection = memo(function CategorySection({
             });
           }
         },
-        onDrag: (id, clientY) => {
-          const rows = Array.from(listRef.current?.children ?? []);
-          const to = rows.findIndex((row) => {
-            const r = row.getBoundingClientRect();
-            return clientY >= r.top && clientY < r.bottom;
+        onDragStart: (id, { clientY, rect }) => {
+          const current = itemsRef.current;
+          const item =
+            current.find((entry) => entry.category === cat && entry.tag.id === id) ??
+            current.find((entry) => entry.tag.id === id);
+          if (!item) return;
+          const rowKey = duplicateIdsRef.current.has(item.tag.id) ? `${item.category}:${item.tag.id}` : item.tag.id;
+          const aliases = resolveTagAliases(item.tag.tag, aliasMapRef.current) ?? [];
+          setDragOverlay({
+            rowKey,
+            id: item.tag.id,
+            tag: item.tag,
+            aliases,
+            width: rect.width,
+            height: rect.height,
+            left: rect.left,
+            offsetY: Math.max(0, Math.min(rect.height, clientY - rect.top)),
+            clientY,
           });
+        },
+        onDrag: (id, clientY) => {
+          setDragOverlay((prev) => (prev && prev.id === id ? { ...prev, clientY } : prev));
+          const list = listRef.current;
+          const rows = Array.from(list?.children ?? []).filter((el): el is HTMLElement => el instanceof HTMLElement);
+          const useLayoutGeometry = list !== null && rows.length > 0 && rows[0]!.offsetHeight > 0;
+          const listTop = useLayoutGeometry ? list.getBoundingClientRect().top : 0;
+          const rowBounds = rows.map((row) => {
+            if (useLayoutGeometry) {
+              const top = listTop + row.offsetTop;
+              return { top, bottom: top + row.offsetHeight };
+            }
+            const r = row.getBoundingClientRect();
+            return { top: r.top, bottom: r.bottom };
+          });
+          let to = rowBounds.findIndex((b) => clientY >= b.top && clientY < b.bottom);
+          if (to < 0 && rowBounds.length > 0) {
+            if (clientY < rowBounds[0]!.top) to = 0;
+            else if (clientY >= rowBounds[rowBounds.length - 1]!.bottom) to = rowBounds.length - 1;
+          }
           const current = itemsRef.current;
           let from = current.findIndex((item) => item.category === cat && item.tag.id === id);
           if (from < 0) from = current.findIndex((item) => item.tag.id === id);
@@ -354,8 +431,12 @@ export const CategorySection = memo(function CategorySection({
             if (isGrouped && tagsByCategoryRef.current && src.category !== 'negative') {
               const catList = tagsByCategoryRef.current[src.category] ?? [];
               const catTo = catList.findIndex((t) => t.id === dst.tag.id);
-              if (catTo >= 0) dispatch({ type: 'moveTo', target, category: src.category, id, index: catTo });
+              if (catTo >= 0) {
+                captureFlip();
+                dispatch({ type: 'moveTo', target, category: src.category, id, index: catTo });
+              }
             } else {
+              captureFlip();
               dispatch({ type: 'moveTo', target, category: src.category, id, index: to });
             }
             return;
@@ -365,6 +446,9 @@ export const CategorySection = memo(function CategorySection({
             const destIdx = destList.findIndex((t) => t.id === dst.tag.id);
             if (destIdx >= 0) {
               const insertIndex = to > from ? destIdx + 1 : destIdx;
+              const nextRowKey = duplicateIdsRef.current.has(id) ? `${dst.category}:${id}` : id;
+              setDragOverlay((prev) => (prev && prev.id === id ? { ...prev, rowKey: nextRowKey } : prev));
+              captureFlip();
               dispatch({
                 type: 'moveTag',
                 fromTarget: target,
@@ -379,10 +463,13 @@ export const CategorySection = memo(function CategorySection({
             }
           }
         },
+        onDragEnd: (id) => {
+          setDragOverlay((prev) => (prev && prev.id === id ? null : prev));
+        },
       });
     }
     return map;
-  }, [memberCategories, dispatch, target, isGrouped]);
+  }, [memberCategories, dispatch, target, isGrouped, captureFlip]);
   const addGroupCategories = isGrouped && groupCategories && groupCategories.length > 1 ? groupCategories : undefined;
   const groupCategoriesForAdd = useCallback(
     (tag: string) => {
@@ -624,7 +711,7 @@ export const CategorySection = memo(function CategorySection({
             <p className="hint">該当なし</p>
           )}
           {visibleItems.length > 0 && (
-            <ul className="tag-list" ref={listRef}>
+            <ul className={`tag-list${dragOverlay ? ' is-reordering' : ''}`} ref={listRef}>
               {visibleItems.map(({ tag: t, category: itemCat }, i) => {
                 const entry = destinations && suggestedCategories && !isKnown(t.tag)
                   ? suggestedCategories[t.id]
@@ -637,14 +724,19 @@ export const CategorySection = memo(function CategorySection({
                 return (
                   <TagRow
                     key={rowKey}
+                    rowKey={rowKey}
                     tag={t}
                     aliases={resolveTagAliases(t.tag, resolvedAliasMap)}
                     query={appliedFilter.query}
                     sorting={sorting && canSort && !filtering}
+                    canLongPressDrag={canSort && !filtering}
+                    isDragSource={dragOverlay?.rowKey === rowKey}
                     canMoveUp={i > 0}
                     canMoveDown={i < visibleItems.length - 1}
                     onMove={rowHandlers.onMove}
+                    onDragStart={rowHandlers.onDragStart}
                     onDrag={rowHandlers.onDrag}
+                    onDragEnd={rowHandlers.onDragEnd}
                     onToggle={rowHandlers.onToggle}
                     onWeight={rowHandlers.onWeight}
                     onEdit={rowHandlers.onEdit}
@@ -681,6 +773,39 @@ export const CategorySection = memo(function CategorySection({
           )}
         </div>
       )}
+      {dragOverlay &&
+        createPortal(
+          <div
+            className={`tag-drag-ghost${dragOverlay.tag.enabled ? '' : ' is-off'}`}
+            role="presentation"
+            aria-hidden="true"
+            style={{
+              width: `${dragOverlay.width}px`,
+              minHeight: `${dragOverlay.height}px`,
+              transform: `translate3d(${dragOverlay.left}px, ${dragOverlay.clientY - dragOverlay.offsetY}px, 0)`,
+            }}
+          >
+            <div className="tag-drag-ghost-inner">
+              <span className="tag-drag-ghost-grip" aria-hidden="true">
+                ⋮⋮
+              </span>
+              <span className="tag-text-stack">
+                <span className="tag-name">{dragOverlay.tag.tag}</span>
+                {dragOverlay.aliases.length > 0 && (
+                  <span className="tag-alias">{dragOverlay.aliases.join(' / ')}</span>
+                )}
+              </span>
+              {!isNeutralWeight(dragOverlay.tag.weight) && (
+                <span
+                  className={`tag-drag-ghost-weight tabular-nums${dragOverlay.tag.weight <= 0 ? ' is-negative' : ' is-weighted'}`}
+                >
+                  {dragOverlay.tag.weight.toFixed(2)}
+                </span>
+              )}
+            </div>
+          </div>,
+          document.body,
+        )}
     </section>
   );
 });
