@@ -65,6 +65,10 @@ function makeLiveInput(): LiveWorkbenchInput {
     generation: { ...DEFAULT_GENERATION, seed: 42 },
     onGenerationChange: vi.fn(),
     onClearSeed: vi.fn(),
+    provider: 'novelai',
+    localModel: 'sdxl',
+    sdServerUrl: 'http://127.0.0.1:8368',
+    localPrompt: { prompt: '(live_quality:1.1), live_char', negativePrompt: 'live_neg' },
     token: { token: 'live-token', storage: 'session', save: vi.fn(() => true), clear: vi.fn() },
     anlas: { status: 'unset', subscription: null, error: null, loading: false, refresh: vi.fn() },
     generator: {

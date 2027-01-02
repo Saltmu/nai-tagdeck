@@ -1,4 +1,4 @@
-import type { WorkTag, Workspace } from '../types';
+import type { GenerationProviderId, WorkTag, Workspace } from '../types';
 import { PROMPT_CATEGORY_KEYS } from './categories';
 import {
   diffGenerationSettings,
@@ -9,6 +9,7 @@ import {
   type GenerationSettings,
 } from './generation';
 import { newId, normalizeId } from './id';
+import { isGenerationProviderId } from './settings';
 import { normalize } from './tagText';
 import { hasNegative, normalizeWorkspace } from './workspace';
 
@@ -16,7 +17,10 @@ import { hasNegative, normalizeWorkspace } from './workspace';
 export type PresetWorkspace = Omit<Workspace, 'negative'> & Partial<Pick<Workspace, 'negative'>>;
 
 /** プリセットに任意で保存する生成設定。シードは含めない。 */
-export type PresetGeneration = Omit<GenerationSettings, 'seed'>;
+export type PresetGeneration = Omit<GenerationSettings, 'seed'> & {
+  /** ローカル生成（sd-server）で保存したプリセットのみ記録する。未設定は NovelAI 扱い。 */
+  provider?: GenerationProviderId;
+};
 
 /** 作業中のタグ一式（ベース＋キャラクター＋ネガティブ）に名前を付けて保存したもの。 */
 export interface Preset {
@@ -37,6 +41,7 @@ export interface Preset {
 export interface PresetGenerationSave {
   generation?: GenerationSettings;
   characterNegativePrompt?: string;
+  provider?: GenerationProviderId;
 }
 
 /** ネガティブを持たない古いプリセットは、読み込み時に作業中のネガティブを残すため negative を省いたままにする。 */
@@ -56,12 +61,22 @@ export function sortPresets(presets: readonly Preset[]): Preset[] {
 }
 
 /** オブジェクト以外は保存しない。オブジェクトなら生成設定として補正し、シードは除く。 */
-function normalizePresetGeneration(raw: unknown): PresetGeneration | undefined {
+function normalizePresetGeneration(
+  raw: unknown,
+  fallbackProvider: GenerationProviderId = 'novelai',
+): PresetGeneration | undefined {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
-  return presetGenerationOf(normalizeGeneration(raw));
+  const rawProvider = (raw as { provider?: unknown }).provider;
+  const provider: GenerationProviderId = isGenerationProviderId(rawProvider)
+    ? rawProvider
+    : fallbackProvider;
+  return presetGenerationOf(normalizeGeneration(raw, provider), provider);
 }
 
-export function normalizePresets(raw: unknown): Preset[] {
+export function normalizePresets(
+  raw: unknown,
+  fallbackProvider: GenerationProviderId = 'novelai',
+): Preset[] {
   if (!Array.isArray(raw)) return [];
   return sortPresets(
     raw.flatMap((item): Preset[] => {
@@ -75,7 +90,7 @@ export function normalizePresets(raw: unknown): Preset[] {
         workspace: normalizePresetWorkspace(p.workspace),
         updated_at: typeof p.updated_at === 'string' ? p.updated_at : new Date().toISOString(),
       };
-      const generation = normalizePresetGeneration(p.generation);
+      const generation = normalizePresetGeneration(p.generation, fallbackProvider);
       if (generation) preset.generation = generation;
       if (typeof p.characterNegativePrompt === 'string') {
         preset.characterNegativePrompt = p.characterNegativePrompt;
@@ -86,9 +101,13 @@ export function normalizePresets(raw: unknown): Preset[] {
 }
 
 /** 保存用にシードを除いた生成設定。カスタム時はカスタム寸法も含める。 */
-export function presetGenerationOf(generation: GenerationSettings): PresetGeneration {
-  const normalized = normalizeGeneration(generation);
+export function presetGenerationOf(
+  generation: GenerationSettings,
+  provider: GenerationProviderId = 'novelai',
+): PresetGeneration {
+  const normalized = normalizeGeneration(generation, provider);
   return {
+    ...(provider === 'sd-server' ? { provider } : {}),
     mode: normalized.mode,
     size: normalized.size,
     ...(normalized.size === 'custom'
@@ -104,10 +123,14 @@ export function presetGenerationOf(generation: GenerationSettings): PresetGenera
 }
 
 /** 保存ダイアログに出す、シードを含まない生成設定の要約。 */
-export function presetGenerationSummary(generation: PresetGeneration): string {
+export function presetGenerationSummary(
+  generation: PresetGeneration,
+  provider?: GenerationProviderId,
+): string {
+  const effectiveProvider = provider ?? generation.provider ?? 'novelai';
   return [
-    modeLabel(generation.mode),
-    sizeLabel(generation),
+    effectiveProvider === 'sd-server' ? 'ローカル' : modeLabel(generation.mode),
+    sizeLabel(generation, effectiveProvider),
     `${generation.steps} steps`,
     `スケール ${generation.scale}`,
     samplerLabel(generation.sampler),
@@ -126,7 +149,7 @@ function withGenerationSave(preset: Preset, save: PresetGenerationSave | null | 
     delete preset.characterNegativePrompt;
     return preset;
   }
-  if (save.generation) preset.generation = presetGenerationOf(save.generation);
+  if (save.generation) preset.generation = presetGenerationOf(save.generation, save.provider);
   if (save.characterNegativePrompt !== undefined) preset.characterNegativePrompt = save.characterNegativePrompt;
   return preset;
 }
@@ -165,13 +188,14 @@ export function overwritePreset(
  */
 export function generationSaveForOverwrite(
   preset: Pick<Preset, 'generation' | 'characterNegativePrompt'>,
-  current: { generation: GenerationSettings; characterNegativePrompt: string },
+  current: { generation: GenerationSettings; characterNegativePrompt: string; provider?: GenerationProviderId },
 ): PresetGenerationSave | undefined {
   if (preset.generation === undefined && preset.characterNegativePrompt === undefined) return undefined;
   if (preset.generation === undefined) return { characterNegativePrompt: current.characterNegativePrompt };
   return {
     generation: current.generation,
     characterNegativePrompt: current.characterNegativePrompt,
+    ...(current.provider ? { provider: current.provider } : {}),
   };
 }
 
@@ -245,7 +269,7 @@ export function sameWorkspace(a: PresetWorkspace, b: PresetWorkspace): boolean {
 }
 
 function samePresetGeneration(preset: PresetGeneration, current: GenerationSettings): boolean {
-  const keys: (keyof PresetGeneration)[] = [
+  const keys: (keyof Omit<GenerationSettings, 'seed'>)[] = [
     'mode', 'size', 'steps', 'scale', 'sampler', 'noiseSchedule', 'cfgRescale', 'dynamicThresholding',
   ];
   for (const key of keys) {
@@ -283,10 +307,12 @@ export function samePreset(
 export function presetLoadExtras(
   preset: Pick<Preset, 'generation' | 'characterNegativePrompt'>,
   current: { generation: GenerationSettings; characterNegativePrompt: string },
+  provider: GenerationProviderId = 'novelai',
 ): { characterNegativePrompt?: string; generation?: Partial<GenerationSettings> } | undefined {
   const extras: { characterNegativePrompt?: string; generation?: Partial<GenerationSettings> } = {};
   if (preset.generation) {
-    const generation = diffGenerationSettings(current.generation, preset.generation)?.after;
+    const { provider: _presetProvider, ...generationPatch } = preset.generation;
+    const generation = diffGenerationSettings(current.generation, generationPatch, provider)?.after;
     if (generation) extras.generation = generation;
   }
   if (

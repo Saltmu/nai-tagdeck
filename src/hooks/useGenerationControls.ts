@@ -3,8 +3,10 @@ import type { Settings } from '../types';
 import type { Generator } from './useGenerator';
 import type { InpaintSession } from './useInpaintSession';
 import type { GenerationSettings } from '../lib/generation';
+import type { LocalPromptResult } from '../lib/localPrompt';
 import type { buildCharacterPrompts } from '../lib/prompt';
 import type { PreciseReferenceItem } from '../lib/referenceImage';
+import { normalizeSdServerBaseUrl } from '../lib/sdServer';
 
 interface Args {
   generator: Generator;
@@ -13,6 +15,8 @@ interface Args {
   characterPrompts: ReturnType<typeof buildCharacterPrompts>;
   /** ネガティブのタグから組み立てた文面。 */
   negativePrompt: string;
+  /** ローカル生成（sd-server）向けの変換済みプロンプト。 */
+  localPrompt?: LocalPromptResult;
   settings: Settings;
   generation: GenerationSettings;
   activeReferences?: readonly PreciseReferenceItem[];
@@ -23,12 +27,22 @@ interface Args {
   shortcutsDisabled?: boolean;
 }
 
+function validateSdServerUrl(rawUrl: string): string | null {
+  try {
+    normalizeSdServerBaseUrl(rawUrl);
+    return null;
+  } catch (error) {
+    return error instanceof Error ? error.message : 'sd-server の接続先 URL を確認してください';
+  }
+}
+
 export function useGenerationControls({
   generator,
   token,
   basePrompt,
   characterPrompts,
   negativePrompt,
+  localPrompt,
   settings,
   generation,
   activeReferences,
@@ -38,17 +52,48 @@ export function useGenerationControls({
   shortcutsDisabled = false,
 }: Args) {
   const { generating, generate, error } = generator;
+  const isLocal = settings.generationProvider === 'sd-server';
+  const sdServerUrlError = isLocal ? validateSdServerUrl(settings.sdServerUrl) : null;
   // ---- 生成（ヘッダー・生成パネル・Ctrl+Enter の共通処理） ----
-  // ケモノモードは先頭に fur dataset を補えるため、キャラに ON のタグがあればベースが空でも生成できる
-  const missingPrompt = !basePrompt && !(generation.mode === 'furry' && characterPrompts.length > 0);
-  const blocker = !token
-    ? 'トークンが未設定です'
-    : missingPrompt
-      ? 'ベースに ON のタグがありません'
-      : null;
+  // ケモノモードは先頭に fur dataset を補えるため、キャラに ON のタグがあればベースが空でも生成できる。
+  // ローカル生成はキャラも含めた単一プロンプトへ変換するため、変換後プロンプトの有無で判定する。
+  const missingPrompt = isLocal
+    ? !(localPrompt?.prompt ?? basePrompt)
+    : !basePrompt && !(generation.mode === 'furry' && characterPrompts.length > 0);
+  const blocker = isLocal
+    ? sdServerUrlError
+      ? sdServerUrlError
+      : missingPrompt
+        ? 'ON のタグがありません'
+        : null
+    : !token
+      ? 'トークンが未設定です'
+      : missingPrompt
+        ? 'ベースに ON のタグがありません'
+        : null;
 
   const startGenerate = useCallback(() => {
     if (generating || shortcutsDisabled) return;
+    if (isLocal) {
+      if (sdServerUrlError) {
+        show(`${sdServerUrlError}。設定タブで確認してください`, 3500);
+        onOpenSettings();
+        return;
+      }
+      if (missingPrompt) {
+        show('ON のタグがありません', 3000);
+        return;
+      }
+      // ローカル生成では NovelAI トークン・精密参照・インペイント・キャラ座標を送らない
+      void generate({
+        prompt: localPrompt?.prompt ?? basePrompt,
+        negative: localPrompt?.negativePrompt ?? negativePrompt,
+        characters: [],
+        settings: generation,
+      });
+      return;
+    }
+
     if (!token) {
       show('トークンが未設定です。設定タブで入力してください', 3500);
       onOpenSettings();
@@ -94,9 +139,12 @@ export function useGenerationControls({
   }, [
     generating,
     shortcutsDisabled,
+    isLocal,
+    sdServerUrlError,
     generate,
     token,
     basePrompt,
+    localPrompt,
     missingPrompt,
     characterPrompts,
     negativePrompt,

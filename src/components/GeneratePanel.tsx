@@ -5,6 +5,7 @@ import {
   CUSTOM_SIZE_SUGGESTIONS,
   DEFAULT_GENERATION,
   GENERATION_MODES,
+  LOCAL_CUSTOM_SIZE_SUGGESTIONS,
   NOISE_SCHEDULES,
   SAMPLERS,
   SIZE_PRESETS,
@@ -26,6 +27,15 @@ import {
   type SizeKey,
 } from '../lib/generation';
 import { FREE_LIMITS } from '../lib/novelai';
+import {
+  SD_SERVER_LIMITS,
+  SD_SERVER_SAMPLERS,
+  SD_SERVER_SCHEDULERS,
+  mapSamplerToSdServer,
+  mapSchedulerToSdServer,
+  normalizeSdServerBaseUrl,
+} from '../lib/sdServer';
+import type { GenerationProviderId, LocalPromptModel } from '../types';
 import { SizeIcon } from './icons';
 import { NumberField } from './NumberField';
 
@@ -34,10 +44,22 @@ interface Props {
   onGenerationChange: (patch: Partial<GenerationSettings>) => void;
   token: TokenState;
   onOpenSettings: () => void;
+  provider?: GenerationProviderId;
+  localModel?: LocalPromptModel;
+  sdServerUrl?: string;
 }
 
 function formatPixels(n: number): string {
   return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+}
+
+function getSdServerUrlError(rawUrl: string | undefined): string | null {
+  try {
+    normalizeSdServerBaseUrl(rawUrl);
+    return null;
+  } catch (error) {
+    return error instanceof Error ? error.message : 'sd-server の接続先 URL を確認してください';
+  }
 }
 
 /** サイズ指定ボタンの向きごとのグルーピング。数字だけでなく向きのピクトグラムと寸法を出す。 */
@@ -54,15 +76,22 @@ export function GeneratePanel({
   onGenerationChange,
   token,
   onOpenSettings,
+  provider = 'novelai',
+  localModel = 'sdxl',
+  sdServerUrl,
 }: Props) {
   const id = useId();
   const freeHelpId = useId();
+  const isLocal = provider === 'sd-server';
+  const sizeLimits = isLocal ? SD_SERVER_LIMITS : FREE_LIMITS;
+  const stepsMax = isLocal ? SD_SERVER_LIMITS.maxSteps : STEPS_MAX;
+  const localUrlError = isLocal && sdServerUrl !== undefined ? getSdServerUrlError(sdServerUrl) : null;
   const [customHint, setCustomHint] = useState('');
   const [freeHelpOpen, setFreeHelpOpen] = useState(false);
   const [editingField, setEditingField] = useState<'steps' | 'scale' | null>(null);
   const freeHelpBtnRef = useRef<HTMLButtonElement>(null);
   const freeHelpPopoverRef = useRef<HTMLDivElement>(null);
-  const customSize = resolveSize(generation);
+  const customSize = resolveSize(generation, provider);
   const customPixels = customSize.width * customSize.height;
   const sizeRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const sizeIndex = SIZE_ORDER.indexOf(generation.size);
@@ -87,7 +116,7 @@ export function GeneratePanel({
 
   /** サイズ変更。フッターのピクトグラムと同一の状態を操作する。 */
   const handleSizeChange = (next: SizeKey) => {
-    onGenerationChange(sizeChangePatch(generation, next));
+    onGenerationChange(sizeChangePatch(generation, next, provider));
   };
   /** サイズのラジオグループ内の矢印キー移動（フッターのピクトグラムと同じ操作感）。 */
   const onSizeKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -113,70 +142,117 @@ export function GeneratePanel({
   };
   const applyCustomWidth = (value: number | null) => {
     if (value === null) return;
-    const adjusted = adjustCustomWidth(value, customSize.height);
+    const adjusted = adjustCustomWidth(value, customSize.height, provider);
     const hints: string[] = [];
     if (adjusted.width !== value) hints.push(`幅を 64 の倍数に丸め、${adjusted.width} にしました`);
-    if (adjusted.height !== customSize.height) hints.push(`無料枠に収まるよう高さを ${adjusted.height} に調整しました`);
+    if (adjusted.height !== customSize.height) {
+      hints.push(
+        isLocal
+          ? `上限に収まるよう高さを ${adjusted.height} に調整しました`
+          : `無料枠に収まるよう高さを ${adjusted.height} に調整しました`,
+      );
+    }
     applyCustomSize(adjusted.width, adjusted.height, hints.join('。') + (hints.length > 0 ? '。' : ''));
   };
   const applyCustomHeight = (value: number | null) => {
     if (value === null) return;
-    const adjusted = adjustCustomHeight(customSize.width, value);
+    const adjusted = adjustCustomHeight(customSize.width, value, provider);
     const hints: string[] = [];
     if (adjusted.height !== value) hints.push(`高さを 64 の倍数に丸め、${adjusted.height} にしました`);
-    if (adjusted.width !== customSize.width) hints.push(`無料枠に収まるよう幅を ${adjusted.width} に調整しました`);
+    if (adjusted.width !== customSize.width) {
+      hints.push(
+        isLocal
+          ? `上限に収まるよう幅を ${adjusted.width} に調整しました`
+          : `無料枠に収まるよう幅を ${adjusted.width} に調整しました`,
+      );
+    }
     applyCustomSize(adjusted.width, adjusted.height, hints.join('。') + (hints.length > 0 ? '。' : ''));
   };
 
+  const sizeSuggestions = isLocal ? LOCAL_CUSTOM_SIZE_SUGGESTIONS : CUSTOM_SIZE_SUGGESTIONS;
+  const resolvedLocalSampler = mapSamplerToSdServer(generation.sampler, localModel);
+  const resolvedLocalScheduler = mapSchedulerToSdServer(generation.noiseSchedule);
+
   return (
     <div className="generate">
-      {!token.token && (
-        <p className="notice">
-          NovelAI のトークンが未設定です。
-          <button type="button" className="btn btn-small" onClick={onOpenSettings}>
-            設定を開く
-          </button>
-        </p>
+      {isLocal ? (
+        <>
+          <div className="gen-provider-banner">
+            <span className="chip">
+              生成先: ローカル（sd-server / {localModel === 'anima' ? 'Anima' : 'SDXL'}）
+            </span>
+            <button type="button" className="btn btn-small" onClick={onOpenSettings}>
+              設定を変更
+            </button>
+          </div>
+          {localUrlError && (
+            <p className="notice">
+              {localUrlError}
+              <button type="button" className="btn btn-small" onClick={onOpenSettings}>
+                設定を開く
+              </button>
+            </p>
+          )}
+        </>
+      ) : (
+        !token.token && (
+          <p className="notice">
+            NovelAI のトークンが未設定です。
+            <button type="button" className="btn btn-small" onClick={onOpenSettings}>
+              設定を開く
+            </button>
+          </p>
+        )
       )}
 
       <div className="gen-grid">
-        {/* モードは一番上。2 つしかないのでセレクトではなくボタン式にする。 */}
-        <div className="field field-wide">
-          <span id={`${id}-mode-label`}>モード</span>
-          <div className="mode-toggle" role="group" aria-labelledby={`${id}-mode-label`}>
-            {GENERATION_MODES.map((mode) => (
-              <button
-                key={mode.value}
-                type="button"
-                className="mode-btn"
-                aria-pressed={generation.mode === mode.value}
-                onClick={() => onGenerationChange({ mode: mode.value })}
-              >
-                {modeLabel(mode.value)}
-              </button>
-            ))}
-          </div>
-        </div>
-        <hr className="gen-divider" />
+        {!isLocal && (
+          <>
+            {/* モードは一番上。2 つしかないのでセレクトではなくボタン式にする。 */}
+            <div className="field field-wide">
+              <span id={`${id}-mode-label`}>モード</span>
+              <div className="mode-toggle" role="group" aria-labelledby={`${id}-mode-label`}>
+                {GENERATION_MODES.map((mode) => (
+                  <button
+                    key={mode.value}
+                    type="button"
+                    className="mode-btn"
+                    aria-pressed={generation.mode === mode.value}
+                    onClick={() => onGenerationChange({ mode: mode.value })}
+                  >
+                    {modeLabel(mode.value)}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <hr className="gen-divider" />
+          </>
+        )}
         {/* サイズ指定は常時表示する。ピクトグラムを押さないと出てこない作りにしない。 */}
         <div className="field field-wide">
           <div className="size-header">
             <span id={`${id}-size-label`}>サイズ</span>
-            <span className="chip size-free-chip">V5 / Anlas 消費なしの範囲</span>
-            <button
-              ref={freeHelpBtnRef}
-              type="button"
-              className="help-btn size-help-btn"
-              aria-label="Anlas 消費なしの範囲の説明"
-              aria-expanded={freeHelpOpen}
-              aria-controls={freeHelpOpen ? freeHelpId : undefined}
-              title="Anlas 消費なしの範囲の説明"
-              onClick={() => setFreeHelpOpen((v) => !v)}
-            >
-              ?
-            </button>
+            {isLocal ? (
+              <span className="chip size-free-chip">ローカル生成（無料枠制限なし）</span>
+            ) : (
+              <>
+                <span className="chip size-free-chip">V5 / Anlas 消費なしの範囲</span>
+                <button
+                  ref={freeHelpBtnRef}
+                  type="button"
+                  className="help-btn size-help-btn"
+                  aria-label="Anlas 消費なしの範囲の説明"
+                  aria-expanded={freeHelpOpen}
+                  aria-controls={freeHelpOpen ? freeHelpId : undefined}
+                  title="Anlas 消費なしの範囲の説明"
+                  onClick={() => setFreeHelpOpen((v) => !v)}
+                >
+                  ?
+                </button>
+              </>
+            )}
           </div>
-          {freeHelpOpen && (
+          {!isLocal && freeHelpOpen && (
             <div
               ref={freeHelpPopoverRef}
               id={freeHelpId}
@@ -209,7 +285,9 @@ export function GeneratePanel({
                   {group.keys.map((key) => {
                     const preset = SIZE_PRESETS.find((s) => s.key === key);
                     const dims = preset ?? customSize;
-                    const label = preset?.label ?? sizeLabel({ size: key, customWidth: dims.width, customHeight: dims.height });
+                    const label =
+                      preset?.label ??
+                      sizeLabel({ size: key, customWidth: dims.width, customHeight: dims.height }, provider);
                     const index = SIZE_ORDER.indexOf(key);
                     const isTabbable = sizeIndex >= 0 ? index === sizeIndex : index === 0;
                     return (
@@ -246,9 +324,9 @@ export function GeneratePanel({
                 <NumberField
                   id={`${id}-custom-width`}
                   value={customSize.width}
-                  min={FREE_LIMITS.minSide}
-                  max={FREE_LIMITS.maxSide}
-                  step={FREE_LIMITS.sizeStep}
+                  min={sizeLimits.minSide}
+                  max={sizeLimits.maxSide}
+                  step={sizeLimits.sizeStep}
                   onChange={applyCustomWidth}
                 />
               </label>
@@ -257,9 +335,9 @@ export function GeneratePanel({
                 <NumberField
                   id={`${id}-custom-height`}
                   value={customSize.height}
-                  min={FREE_LIMITS.minSide}
-                  max={FREE_LIMITS.maxSide}
-                  step={FREE_LIMITS.sizeStep}
+                  min={sizeLimits.minSide}
+                  max={sizeLimits.maxSide}
+                  step={sizeLimits.sizeStep}
                   onChange={applyCustomHeight}
                 />
               </label>
@@ -272,7 +350,7 @@ export function GeneratePanel({
               </button>
             </div>
             <div className="custom-size-suggestions" aria-label="カスタムサイズの候補">
-              {CUSTOM_SIZE_SUGGESTIONS.map((s) => (
+              {sizeSuggestions.map((s) => (
                 <button
                   key={`${s.width}x${s.height}`}
                   type="button"
@@ -285,20 +363,22 @@ export function GeneratePanel({
               ))}
             </div>
             <p className="hint custom-size-status" aria-live="polite">
-              {customSize.width}×{customSize.height}（{formatPixels(customPixels)} / {formatPixels(FREE_LIMITS.maxPixels)} px）
+              {isLocal
+                ? `${customSize.width}×${customSize.height}（${formatPixels(customPixels)} px）`
+                : `${customSize.width}×${customSize.height}（${formatPixels(customPixels)} / ${formatPixels(FREE_LIMITS.maxPixels)} px）`}
               {customHint ? `　${customHint}` : ''}
             </p>
           </div>
         )}
         <hr className="gen-divider" />
         <div className="field field-wide">
-          <label htmlFor={`${id}-steps`}>ステップ（{STEPS_MIN}〜{STEPS_MAX}）</label>
+          <label htmlFor={`${id}-steps`}>ステップ（{STEPS_MIN}〜{stepsMax}）</label>
           <div className="fader-row">
             <input
               id={`${id}-steps`}
               type="range"
               min={STEPS_MIN}
-              max={STEPS_MAX}
+              max={stepsMax}
               step={1}
               value={generation.steps}
               onChange={(e) => onGenerationChange({ steps: Math.round(Number(e.target.value)) })}
@@ -309,11 +389,11 @@ export function GeneratePanel({
                 ariaLabel="ステップを直接入力"
                 value={generation.steps}
                 min={STEPS_MIN}
-                max={STEPS_MAX}
+                max={stepsMax}
                 step={1}
                 autoFocus
                 onChange={(v) => {
-                  if (v !== null) onGenerationChange({ steps: normalizeSteps(v) });
+                  if (v !== null) onGenerationChange({ steps: normalizeSteps(v, provider) });
                 }}
                 onDone={() => setEditingField(null)}
               />
@@ -339,7 +419,7 @@ export function GeneratePanel({
               戻す
             </button>
           </div>
-          {generation.steps > FREE_LIMITS.maxSteps && (
+          {!isLocal && generation.steps > FREE_LIMITS.maxSteps && (
             <p className="hint steps-paid-note">
               {FREE_LIMITS.maxSteps} steps を超えると Opus プランでも Anlas を消費します。
             </p>
@@ -399,28 +479,40 @@ export function GeneratePanel({
           <span>サンプラー</span>
           <select
             id={`${id}-sampler`}
-            value={generation.sampler}
+            value={isLocal ? resolvedLocalSampler : generation.sampler}
             onChange={(e) => onGenerationChange({ sampler: e.target.value })}
           >
-            {SAMPLERS.map((s) => (
-              <option key={s.value} value={s.value}>
-                {samplerLabel(s.value)}
-              </option>
-            ))}
+            {isLocal
+              ? SD_SERVER_SAMPLERS.map((s) => (
+                  <option key={s} value={s}>
+                    {s}
+                  </option>
+                ))
+              : SAMPLERS.map((s) => (
+                  <option key={s.value} value={s.value}>
+                    {samplerLabel(s.value)}
+                  </option>
+                ))}
           </select>
         </label>
         <label className="field" htmlFor={`${id}-noise`}>
-          <span>ノイズスケジュール</span>
+          <span>{isLocal ? 'スケジューラー' : 'ノイズスケジュール'}</span>
           <select
             id={`${id}-noise`}
-            value={generation.noiseSchedule}
+            value={isLocal ? resolvedLocalScheduler : generation.noiseSchedule}
             onChange={(e) => onGenerationChange({ noiseSchedule: e.target.value })}
           >
-            {NOISE_SCHEDULES.map((n) => (
-              <option key={n} value={n}>
-                {n}
-              </option>
-            ))}
+            {isLocal
+              ? SD_SERVER_SCHEDULERS.map((n) => (
+                  <option key={n} value={n}>
+                    {n}
+                  </option>
+                ))
+              : NOISE_SCHEDULES.map((n) => (
+                  <option key={n} value={n}>
+                    {n}
+                  </option>
+                ))}
           </select>
         </label>
         <hr className="gen-divider" />
@@ -449,32 +541,34 @@ export function GeneratePanel({
         </div>
       </div>
 
-      <details className="accordion gen-advanced">
-        <summary>詳細設定</summary>
-        <div className="accordion-body">
-          <label className="field" htmlFor={`${id}-cfg`}>
-            <span>CFG リスケール（0〜{CFG_RESCALE_MAX}）</span>
-            <NumberField
-              id={`${id}-cfg`}
-              value={generation.cfgRescale}
-              min={0}
-              max={CFG_RESCALE_MAX}
-              step={0.01}
-              onChange={(v) => onGenerationChange({ cfgRescale: v ?? generation.cfgRescale })}
-            />
-          </label>
-          <label className="check-line" htmlFor={`${id}-dynamic`}>
-            <input
-              id={`${id}-dynamic`}
-              type="checkbox"
-              checked={generation.dynamicThresholding}
-              onChange={(e) => onGenerationChange({ dynamicThresholding: e.target.checked })}
-            />
-            ダイナミックしきい値
-          </label>
-          <p className="hint">既定は CFG リスケール 0、ダイナミックしきい値オフです。</p>
-        </div>
-      </details>
+      {!isLocal && (
+        <details className="accordion gen-advanced">
+          <summary>詳細設定</summary>
+          <div className="accordion-body">
+            <label className="field" htmlFor={`${id}-cfg`}>
+              <span>CFG リスケール（0〜{CFG_RESCALE_MAX}）</span>
+              <NumberField
+                id={`${id}-cfg`}
+                value={generation.cfgRescale}
+                min={0}
+                max={CFG_RESCALE_MAX}
+                step={0.01}
+                onChange={(v) => onGenerationChange({ cfgRescale: v ?? generation.cfgRescale })}
+              />
+            </label>
+            <label className="check-line" htmlFor={`${id}-dynamic`}>
+              <input
+                id={`${id}-dynamic`}
+                type="checkbox"
+                checked={generation.dynamicThresholding}
+                onChange={(e) => onGenerationChange({ dynamicThresholding: e.target.checked })}
+              />
+              ダイナミックしきい値
+            </label>
+            <p className="hint">既定は CFG リスケール 0、ダイナミックしきい値オフです。</p>
+          </div>
+        </details>
+      )}
     </div>
   );
 }

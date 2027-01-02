@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type Dispatch } from 'react';
 import { diffGenerationSettings, type GenerationSettings } from '../lib/generation';
-import type { Workspace } from '../types';
+import type { GenerationProviderId, Workspace } from '../types';
 import { workspaceReducer, type WorkspaceAction } from '../lib/workspace';
 
 const HISTORY_LIMIT = 100;
@@ -23,7 +23,11 @@ interface ExtrasChange {
 
 /** 変更前の値を取り、Undo / Redo で指定項目だけ戻す。 */
 export interface UndoExtrasSync {
-  capture: () => { characterNegativePrompt: string; generation: GenerationSettings };
+  capture: () => {
+    characterNegativePrompt: string;
+    generation: GenerationSettings;
+    provider?: GenerationProviderId;
+  };
   restore: (extras: UndoExtras) => void;
 }
 
@@ -76,7 +80,11 @@ function dragTagInfo(action: WorkspaceAction): { target: string; id: string } | 
 
 function freezeExtras(
   after: UndoExtras,
-  current: { characterNegativePrompt: string; generation: GenerationSettings },
+  current: {
+    characterNegativePrompt: string;
+    generation: GenerationSettings;
+    provider?: GenerationProviderId;
+  },
 ): ExtrasChange | undefined {
   const before: UndoExtras = {};
   const frozen: UndoExtras = {};
@@ -85,7 +93,7 @@ function freezeExtras(
     frozen.characterNegativePrompt = after.characterNegativePrompt;
   }
   if (after.generation !== undefined) {
-    const diff = diffGenerationSettings(current.generation, after.generation);
+    const diff = diffGenerationSettings(current.generation, after.generation, current.provider);
     if (diff) {
       before.generation = diff.before;
       frozen.generation = diff.after;

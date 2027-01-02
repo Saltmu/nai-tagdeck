@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useId } from 'react';
 import type { TokenState } from '../hooks/useToken';
 import type { AnlasState } from '../hooks/useAnlas';
 import { V5UsageCard } from './AnlasBalance';
@@ -9,13 +9,33 @@ import { BookIcon, NextIcon } from './icons';
 import { DangerZone } from './DangerZone';
 import { tutorialUrl, type TutorialSceneId } from '../lib/tutorialLinks';
 import { NSFW_MODEL_OPTIONS } from '../lib/nsfwCheck';
-import type { NsfwModelId, ThemePreference } from '../types';
+import { DEFAULT_SD_SERVER_URL, normalizeSdServerBaseUrl } from '../lib/sdServer';
+import type { GenerationProviderId, LocalPromptModel, NsfwModelId, ThemePreference } from '../types';
 
 const THEME_OPTIONS: Array<{ value: ThemePreference; label: string; hint: string }> = [
   { value: 'system', label: 'システム連動', hint: 'OS の設定に合わせます' },
   { value: 'light', label: 'ライト', hint: '常に明るい配色にします' },
   { value: 'dark', label: 'ダーク', hint: '常に暗い配色にします' },
 ];
+
+const PROVIDER_OPTIONS: Array<{ value: GenerationProviderId; label: string; hint: string }> = [
+  { value: 'novelai', label: 'NovelAI', hint: 'NovelAI V5 API へ直接送信して生成します（トークン必要）' },
+  { value: 'sd-server', label: 'ローカル（sd-server）', hint: '手元の stable-diffusion.cpp（sd-server）へ直接送信して生成します（トークン不要）' },
+];
+
+const LOCAL_MODEL_OPTIONS: Array<{ value: LocalPromptModel; label: string; hint: string }> = [
+  { value: 'sdxl', label: 'SDXL', hint: 'SDXL 系モデル向け（既定サンプラー: euler_a / CFG 目安: 5）' },
+  { value: 'anima', label: 'Anima', hint: 'Anima 系モデル向け（既定サンプラー: euler / CFG 目安: 4）' },
+];
+
+function validateSdServerUrl(rawUrl: string): string | null {
+  try {
+    normalizeSdServerBaseUrl(rawUrl);
+    return null;
+  } catch (error) {
+    return error instanceof Error ? error.message : 'sd-server の接続先 URL を確認してください';
+  }
+}
 
 interface Props {
   token: TokenState;
@@ -24,6 +44,12 @@ interface Props {
   notify: (message: string) => void;
   theme: ThemePreference;
   onThemeChange: (theme: ThemePreference) => void;
+  generationProvider?: GenerationProviderId;
+  onGenerationProviderChange?: (provider: GenerationProviderId) => void;
+  sdServerUrl?: string;
+  onSdServerUrlChange?: (url: string) => void;
+  localModel?: LocalPromptModel;
+  onLocalModelChange?: (model: LocalPromptModel) => void;
   getBackup: () => Backup;
   onImportBackup: (data: Backup, mode?: BackupImportMode) => Promise<void>;
   onResetAll: () => void;
@@ -50,6 +76,12 @@ export function SettingsView({
   notify,
   theme,
   onThemeChange,
+  generationProvider = 'novelai',
+  onGenerationProviderChange,
+  sdServerUrl = DEFAULT_SD_SERVER_URL,
+  onSdServerUrlChange,
+  localModel = 'sdxl',
+  onLocalModelChange,
   getBackup,
   onImportBackup,
   onResetAll,
@@ -68,6 +100,10 @@ export function SettingsView({
   onStartTutorial,
   tutorialMode = false,
 }: Props) {
+  const id = useId();
+  const isLocal = generationProvider === 'sd-server';
+  const sdServerUrlError = isLocal ? validateSdServerUrl(sdServerUrl) : null;
+
   useEffect(() => {
     if (!scrollToDisclaimer) return;
     const el = document.getElementById('disclaimer-title');
@@ -79,6 +115,7 @@ export function SettingsView({
   const navItems: Array<{ href: string; label: string }> = [
     ...(hasV5Usage ? [{ href: '#v5-usage-section', label: 'V5 利用枠' }] : []),
     ...(onOpenDictionary ? [{ href: '#dictionary-nav-section', label: 'タグ辞書' }] : []),
+    { href: '#generation-provider-section', label: '生成先' },
     { href: '#appearance-section', label: '外観' },
     { href: '#nsfw-check-section', label: '健全性チェック' },
     { href: '#howto-section', label: '使い方' },
@@ -128,6 +165,83 @@ export function SettingsView({
             </div>
           </section>
         )}
+        <section id="generation-provider-section" className="card settings-section" aria-labelledby="generation-provider-title">
+          <h2 id="generation-provider-title" className="card-title">生成先（プロバイダ）</h2>
+          <fieldset className="theme-picker">
+            <legend className="visually-hidden">生成先プロバイダ</legend>
+            {PROVIDER_OPTIONS.map((option) => (
+              <label key={option.value} className="theme-option">
+                <span className="theme-option-head">
+                  <input
+                    type="radio"
+                    name="generation-provider"
+                    value={option.value}
+                    checked={generationProvider === option.value}
+                    onChange={() => onGenerationProviderChange?.(option.value)}
+                  />
+                  <span className="theme-option-label">{option.label}</span>
+                </span>
+                <span className="theme-option-hint">{option.hint}</span>
+              </label>
+            ))}
+          </fieldset>
+          <p className="hint">
+            生成先を切り替えても自動では生成されません。「生成する」を押したときに選択中の生成先へ送信します。
+          </p>
+          {isLocal && (
+            <div className="local-provider-settings">
+              <div className="field">
+                <label htmlFor={`${id}-sd-server-url`}>sd-server 接続先 URL</label>
+                <div className="seed-row">
+                  <input
+                    id={`${id}-sd-server-url`}
+                    type="url"
+                    spellCheck={false}
+                    autoCapitalize="off"
+                    placeholder={DEFAULT_SD_SERVER_URL}
+                    value={sdServerUrl}
+                    aria-invalid={sdServerUrlError ? true : undefined}
+                    onChange={(e) => onSdServerUrlChange?.(e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    className="btn"
+                    disabled={sdServerUrl === DEFAULT_SD_SERVER_URL}
+                    onClick={() => onSdServerUrlChange?.(DEFAULT_SD_SERVER_URL)}
+                  >
+                    既定に戻す
+                  </button>
+                </div>
+                {sdServerUrlError && (
+                  <p className="hint local-provider-error" role="alert">
+                    {sdServerUrlError}
+                  </p>
+                )}
+              </div>
+              <fieldset className="theme-picker">
+                <legend className="local-model-legend">モデル種別</legend>
+                {LOCAL_MODEL_OPTIONS.map((option) => (
+                  <label key={option.value} className="theme-option">
+                    <span className="theme-option-head">
+                      <input
+                        type="radio"
+                        name="local-model"
+                        value={option.value}
+                        checked={localModel === option.value}
+                        onChange={() => onLocalModelChange?.(option.value)}
+                      />
+                      <span className="theme-option-label">{option.label}</span>
+                    </span>
+                    <span className="theme-option-hint">{option.hint}</span>
+                  </label>
+                ))}
+              </fieldset>
+              <p className="hint">
+                ローカル生成では NovelAI トークン・Anlas 残高取得・無料枠制限を使いません。精密参照・インペイント・キャラクター座標は利用できず、NovelAI に切り替えると再度利用できます。
+              </p>
+            </div>
+          )}
+        </section>
         <section id="appearance-section" className="card settings-section" aria-labelledby="appearance-title">
           <h2 id="appearance-title" className="card-title">外観</h2>
           <fieldset className="theme-picker">
@@ -232,7 +346,7 @@ export function SettingsView({
                 <ol className="howto-steps">
                   <li>辞書にタグを登録し、編集画面でタグを組み合わせてプロンプトを作ります。</li>
                   <li>ネガティブプロンプトは専用の編集タブでタグとして編集できます。</li>
-                  <li>生成画面で生成設定を確認して画像を生成します。生成にはこの画面の「トークン」設定が必要です。</li>
+                  <li>生成画面で生成設定を確認して画像を生成します。NovelAI を使う場合はこの画面の「トークン」設定が必要です（ローカル生成では不要です）。</li>
                   <li>気に入った組み合わせは、編集画面の「新しいプリセットとして保存」で名前を付けて残せます。プリセットを読み込んだ後の変更は「変更を上書き」で反映できます。</li>
                   <li>生成した画像は「PNGをダウンロード」で1枚ずつ、またはピン留めした画像を「ピン留めを ZIP 保存」でまとめて端末にダウンロードします。上限を超えると、新しく生成した画像を残し、既存の画像からピン留め以外・ダウンロード操作済み・古い順で削除されます（既存の画像がすべてピン留めのときは、ピン留め画像から同じ順で削除されます）。</li>
                 </ol>
@@ -252,10 +366,10 @@ export function SettingsView({
             <details className="accordion">
               <summary>
                 通信先
-                <span className="accordion-summary">外部通信は NovelAI への生成時のみです</span>
+                <span className="accordion-summary">外部通信は選択中の生成先への送信時のみです</span>
               </summary>
               <div className="accordion-body">
-                <p className="hint">アプリ本体の読み込み・更新のための配信元への通信を除き、このツールの外部通信先は画像生成時のNovelAIのみです。生成時はプロンプト・生成設定・認証用トークンをブラウザからNovelAIへ直接送信します。辞書・プリセット・作業内容・設定はこのブラウザに保存し、このサイトのサーバーには送信しません。トークンもこのサイトのサーバーには送信しません。</p>
+                <p className="hint">アプリ本体の読み込み・更新のための配信元への通信を除き、このツールの通信先は画像生成時の NovelAI または設定したローカルの sd-server のみです。NovelAI 選択時はプロンプト・生成設定・認証用トークンをブラウザから NovelAI へ直接送信します（ローカル選択時は NovelAI トークンを送信しません）。辞書・プリセット・作業内容・設定はこのブラウザに保存し、このサイトのサーバーには送信しません。</p>
               </div>
             </details>
           </div>

@@ -63,6 +63,12 @@ export type ThemePreference = 'system' | 'light' | 'dark';
 /** NSFW 判定（モデルB: nsfwjs）で使用するモデル種別。 */
 export type NsfwModelId = 'MobileNetV2' | 'MobileNetV2Mid' | 'InceptionV3';
 
+/** 画像生成の送信先プロバイダ。 */
+export type GenerationProviderId = 'novelai' | 'sd-server';
+
+/** ローカル生成（sd-server）で想定するモデル種別。 */
+export type LocalPromptModel = 'sdxl' | 'anima';
+
 export interface Settings {
   weightSyntax: WeightSyntax;
   /** キャラクタープロンプトごとのネガティブ。全体のネガティブは Workspace.negative に持つ。 */
@@ -72,4 +78,10 @@ export interface Settings {
   nsfwCheckEnabled: boolean;
   /** NSFW 判定に使用するモデル種別。 */
   nsfwModel: NsfwModelId;
+  /** 画像の生成先プロバイダ。未設定の旧データは 'novelai' へフォールバックする。 */
+  generationProvider: GenerationProviderId;
+  /** ローカル生成（sd-server）の接続先 URL。 */
+  sdServerUrl: string;
+  /** ローカル生成のモデル種別（プロンプト変換・既定サンプラー/CFG に使用）。 */
+  localModel: LocalPromptModel;
 }

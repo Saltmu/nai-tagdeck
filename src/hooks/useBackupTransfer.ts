@@ -1,5 +1,5 @@
 import { useCallback, useRef, type Dispatch } from 'react';
-import type { Settings, Workspace } from '../types';
+import type { GenerationProviderId, Settings, Workspace } from '../types';
 import type { Dictionary } from './useDictionary';
 import type { PresetStore } from './usePresets';
 import type { AppDataReplacement } from '../lib/db';
@@ -17,7 +17,7 @@ interface Args {
   settings: Settings;
   updateSettings: (patch: Partial<Settings>) => void;
   generation: GenerationSettings;
-  updateGeneration: (patch: Partial<GenerationSettings>) => void;
+  updateGeneration: (patch: Partial<GenerationSettings>, providerOverride?: GenerationProviderId) => void;
   /** 1 トランザクションで辞書と全 KV をコミットしてから他タブへ通知する経路。 */
   commitAll?: (
     prepare: AppDataReplacement | (() => Promise<AppDataReplacement> | AppDataReplacement),
@@ -95,7 +95,7 @@ export function useBackupTransfer({
         currentPresets.setActiveId(null);
         dispatch({ type: 'replace', workspace: data.workspace });
         updateSettings(data.settings);
-        updateGeneration(data.generation);
+        updateGeneration(data.generation, data.settings.generationProvider);
       } finally {
         importingRef.current = false;
       }

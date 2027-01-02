@@ -72,14 +72,15 @@ export function parseBackup(text: string): ParsedBackup {
     warnings.push('dictionary の形式が不正なため、空の辞書で補います');
   }
   const dict = entriesFromData(dictionary);
+  const settings = normalizeSettings(r.settings);
   return {
     ok: true,
     data: {
       dictionary: dict.entries,
       presets: normalizePresets(r.presets),
       workspace: migrateNegative(r.workspace, r.settings),
-      settings: normalizeSettings(r.settings),
-      generation: normalizeGeneration(r.generation),
+      settings,
+      generation: normalizeGeneration(r.generation, settings.generationProvider),
     },
     warnings,
     dictionaryErrors: dict.errors,

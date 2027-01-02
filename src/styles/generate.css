@@ -337,3 +337,20 @@
   align-items: center;
   gap: 0.15rem;
 }
+
+/* ---- active generation provider banner ---- */
+.gen-provider-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.reference-unavailable {
+  padding: 0.75rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-sunken);
+}

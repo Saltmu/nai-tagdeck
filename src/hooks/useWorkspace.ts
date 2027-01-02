@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useReducer, useRef, useState, type Dispatch } from 'react';
-import type { Settings, Workspace } from '../types';
+import type { GenerationProviderId, Settings, Workspace } from '../types';
 import { emptyWorkspace, hasNegative, normalizeWorkspace, workspaceReducer, type WorkspaceAction } from '../lib/workspace';
 import { migrateNegative } from '../lib/backup';
 import { getKV, setKV } from '../lib/db';
@@ -73,17 +73,34 @@ export function useWorkspace(sync?: SyncBridge): {
 
 export function useGenerationSettings(
   sync?: SyncBridge,
-): [GenerationSettings, (patch: Partial<GenerationSettings>) => void, PersistenceState] {
+  provider: GenerationProviderId = 'novelai',
+): [GenerationSettings, (patch: Partial<GenerationSettings>, providerOverride?: GenerationProviderId) => void, PersistenceState] {
   const [settings, setSettings] = useState<GenerationSettings>(DEFAULT_GENERATION);
+  const syncRef = useRef(sync);
+  syncRef.current = sync;
+  const providerRef = useRef(provider);
+  providerRef.current = provider;
   const persistence = usePersistence(
     'generation',
     settings,
-    (raw) => setSettings(raw === undefined ? DEFAULT_GENERATION : normalizeGeneration(raw)),
+    async (raw, isCurrent) => {
+      if (raw === undefined) {
+        setSettings(DEFAULT_GENERATION);
+        return;
+      }
+      const rawSettings = syncRef.current?.snapshot
+        ? syncRef.current.snapshot.data.kv.settings
+        : await getKV<unknown>('settings');
+      if (!isCurrent()) return;
+      const loadedProvider = normalizeSettings(rawSettings).generationProvider;
+      setSettings(normalizeGeneration(raw, loadedProvider));
+    },
     300,
     sync,
   );
-  const update = useCallback((patch: Partial<GenerationSettings>) => {
-    setSettings((prev) => normalizeGeneration({ ...prev, ...patch }));
+  const update = useCallback((patch: Partial<GenerationSettings>, providerOverride?: GenerationProviderId) => {
+    const activeProvider = providerOverride ?? providerRef.current;
+    setSettings((prev) => normalizeGeneration({ ...normalizeGeneration(prev, activeProvider), ...patch }, activeProvider));
   }, []);
   return [settings, update, persistence];
 }

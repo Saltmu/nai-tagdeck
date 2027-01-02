@@ -135,7 +135,7 @@ it('merges presets and applies restored workspace and settings after dictionary 
   expect(backupArgs.presets.setActiveId).toHaveBeenCalledWith(null);
   expect(backupArgs.dispatch).toHaveBeenCalledWith({ type: 'replace', workspace: data.workspace });
   expect(backupArgs.updateSettings).toHaveBeenCalledWith(data.settings);
-  expect(backupArgs.updateGeneration).toHaveBeenCalledWith(data.generation);
+  expect(backupArgs.updateGeneration).toHaveBeenCalledWith(data.generation, data.settings.generationProvider);
 });
 it('does not apply other backup values if dictionary import fails', async () => {
   vi.mocked(backupArgs.dictionary.importEntries).mockRejectedValue(new Error('database failed'));

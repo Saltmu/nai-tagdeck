@@ -1,5 +1,5 @@
 import { useRef, useState, type Dispatch, type RefObject } from 'react';
-import type { Character, DictEntry, WeightSyntax, WorkspaceCategoryKey } from '../types';
+import type { Character, DictEntry, GenerationProviderId, WeightSyntax, WorkspaceCategoryKey } from '../types';
 import type { TagFilter } from '../lib/tagSearch';
 import { displayedCharacterName, type WorkspaceAction } from '../lib/workspace';
 import {
@@ -38,6 +38,8 @@ interface Props {
   filter?: TagFilter;
   /** 生成対象が ON のキャラクター数。複製を OFF で足すときの案内に使う。 */
   enabledCount: number;
+  /** 生成先プロバイダ（ローカル時はキャラクター座標指定を無効化する）。 */
+  provider?: GenerationProviderId;
   /** 位置ピッカーの縦横比に使う出力画像サイズ。 */
   canvasSize?: { width: number; height: number };
   /** 位置ピッカー上に同時表示する他の ON キャラクター。 */
@@ -71,6 +73,7 @@ export function CharacterCard({
   onPoseAdded,
   filter,
   enabledCount,
+  provider = 'novelai',
   canvasSize = { width: 832, height: 1216 },
   peerCenters = [],
   characterTargets,
@@ -199,6 +202,7 @@ export function CharacterCard({
             <input
               type="checkbox"
               checked={character.center !== undefined}
+              disabled={provider === 'sd-server'}
               onChange={(e) => dispatch({
                 type: 'setCharacterCenter',
                 id,
@@ -206,57 +210,66 @@ export function CharacterCard({
               })}
             />
             位置を指定する
+            {provider === 'sd-server' && <span className="chip">ローカル非対応</span>}
           </label>
-          {character.center && (
-            <CharacterCenterPicker
-              characterName={name}
-              center={character.center}
-              canvasSize={canvasSize}
-              peers={peerCenters}
-              onChange={(center, mergeKey) => dispatch({
-                type: 'setCharacterCenter',
-                id,
-                center,
-                ...(mergeKey ? { mergeKey } : {}),
-              })}
-            />
-          )}
-          {character.center && (
-            <div className="center-grid">
-              <label className="field" htmlFor={`${id}-x`}>
-                <span>横（0 が左、1 が右）</span>
-                <NumberField
-                  id={`${id}-x`}
-                  value={character.center.x}
-                  min={0}
-                  max={1}
-                  step={0.01}
-                  onChange={(v) => dispatch({
+          {provider === 'sd-server' ? (
+            <p className="hint">
+              ローカル生成（sd-server）ではキャラクターの座標指定は利用できません（設定は保持され、NovelAI に戻すと再び反映されます）。
+            </p>
+          ) : (
+            <>
+              {character.center && (
+                <CharacterCenterPicker
+                  characterName={name}
+                  center={character.center}
+                  canvasSize={canvasSize}
+                  peers={peerCenters}
+                  onChange={(center, mergeKey) => dispatch({
                     type: 'setCharacterCenter',
                     id,
-                    center: { x: v ?? character.center!.x, y: character.center!.y },
+                    center,
+                    ...(mergeKey ? { mergeKey } : {}),
                   })}
                 />
-              </label>
-              <label className="field" htmlFor={`${id}-y`}>
-                <span>縦（0 が上、1 が下）</span>
-                <NumberField
-                  id={`${id}-y`}
-                  value={character.center.y}
-                  min={0}
-                  max={1}
-                  step={0.01}
-                  onChange={(v) => dispatch({
-                    type: 'setCharacterCenter',
-                    id,
-                    center: { x: character.center!.x, y: v ?? character.center!.y },
-                  })}
-                />
-              </label>
-            </div>
-          )}
-          {character.center && (
-            <p className="hint">位置を指定していないキャラは、この指定があるあいだ中央（0.5, 0.5）で送ります。</p>
+              )}
+              {character.center && (
+                <div className="center-grid">
+                  <label className="field" htmlFor={`${id}-x`}>
+                    <span>横（0 が左、1 が右）</span>
+                    <NumberField
+                      id={`${id}-x`}
+                      value={character.center.x}
+                      min={0}
+                      max={1}
+                      step={0.01}
+                      onChange={(v) => dispatch({
+                        type: 'setCharacterCenter',
+                        id,
+                        center: { x: v ?? character.center!.x, y: character.center!.y },
+                      })}
+                    />
+                  </label>
+                  <label className="field" htmlFor={`${id}-y`}>
+                    <span>縦（0 が上、1 が下）</span>
+                    <NumberField
+                      id={`${id}-y`}
+                      value={character.center.y}
+                      min={0}
+                      max={1}
+                      step={0.01}
+                      onChange={(v) => dispatch({
+                        type: 'setCharacterCenter',
+                        id,
+                        center: { x: character.center!.x, y: v ?? character.center!.y },
+                      })}
+                    />
+                  </label>
+                </div>
+              )}
+              {character.center && (
+                <p className="hint">位置を指定していないキャラは、この指定があるあいだ中央（0.5, 0.5）で送ります。</p>
+              )}
+            </>
           )}
         </div>
       </div>

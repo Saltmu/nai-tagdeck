@@ -32,7 +32,10 @@ import { usePromptImportApply } from './hooks/usePromptImportApply';
 import { useDialogs } from './components/Dialogs';
 import { isEmptyWorkspace } from './lib/presets';
 import { isDefaultSettings } from './lib/settings';
-import { isDefaultGeneration } from './lib/generation';
+import { isDefaultGeneration, normalizeGeneration } from './lib/generation';
+import { buildLocalPromptFromWorkspace } from './lib/localPrompt';
+import { novelaiGenerationProvider } from './lib/novelaiProvider';
+import { createSdServerGenerationProvider } from './lib/sdServerProvider';
 import { SwUpdateNotice } from './components/SwUpdateNotice';
 import { TabSyncNotice } from './components/TabSyncNotice';
 import { useTabSync } from './hooks/useTabSync';
@@ -40,7 +43,7 @@ import { BrandIcon, BrandWordmark, EditIcon, SettingsIcon, SparkleIcon } from '.
 import { copyText } from './lib/browser';
 import { applyTheme } from './lib/theme';
 import type { WorkspaceAction } from './lib/workspace';
-import type { NsfwModelId, ThemePreference, WeightSyntax } from './types';
+import type { GenerationProviderId, LocalPromptModel, NsfwModelId, ThemePreference, WeightSyntax } from './types';
 
 // 初期表示に不要なサブ画面・モーダルは、タブやダイアログを開くときだけ読む。
 const DictionaryView = lazy(() => import('./components/DictionaryView').then((m) => ({ default: m.DictionaryView })));
@@ -70,8 +73,6 @@ const PRIMARY_TABS: Array<{ key: 'editor' | 'generate'; label: string; icon: Rea
 export default function App({ onResetAll }: { onResetAll: () => void }) {
   const dialogs = useDialogs();
   const token = useToken();
-  // Anlas 残高は表示用のメモリキャッシュ。トークン保存時と生成完了時に取得し直す。
-  const anlas = useAnlas(token.token);
   const allLoadedRef = useRef(false);
   const discardHistoryRef = useRef<() => void>(() => {});
   const captureLocalRef = useRef<() => {
@@ -98,7 +99,17 @@ export default function App({ onResetAll }: { onResetAll: () => void }) {
   const dictionary = useDictionary(tabSync.bridge);
   const { workspace, dispatch: rawDispatch, loaded, migrationHeld, persistence } = useWorkspace(tabSync.bridge);
   const [settings, updateSettings, settingsPersistence] = useSettings(loaded && !migrationHeld, tabSync.bridge);
-  const [generation, updateGeneration, generationPersistence] = useGenerationSettings(tabSync.bridge);
+  const isLocalProvider = settings.generationProvider === 'sd-server';
+  const [generation, updateGeneration, generationPersistence] = useGenerationSettings(
+    tabSync.bridge,
+    settings.generationProvider,
+  );
+  const effectiveGeneration = useMemo(
+    () => normalizeGeneration(generation, settings.generationProvider),
+    [generation, settings.generationProvider],
+  );
+  // Anlas 残高は NovelAI 選択時のみ取得する。設定読み込み完了前・ローカル選択時は通信しない。
+  const anlas = useAnlas(settingsPersistence.loaded && !isLocalProvider ? token.token : null);
   // 設定の読み込みが終わってからテーマを反映する。読み込み前に既定値で上書きすると、
   // theme-init.js が設定した data-theme がちらついて消えてしまう。
   // バックアップ復元・他タブ同期で settings.theme が変わったときもここで追従する。
@@ -120,7 +131,23 @@ export default function App({ onResetAll }: { onResetAll: () => void }) {
   const imageStore = useImages({ onEvict });
   const referenceImage = useReferenceImage();
   const inpaint = useInpaintSession();
-  const generator = useGenerator(imageStore.add, () => anlas.refresh());
+  const activeProvider = useMemo(
+    () =>
+      isLocalProvider
+        ? createSdServerGenerationProvider({
+            baseUrl: settings.sdServerUrl,
+            model: settings.localModel,
+          })
+        : novelaiGenerationProvider,
+    [isLocalProvider, settings.sdServerUrl, settings.localModel],
+  );
+  const generator = useGenerator(
+    imageStore.add,
+    () => {
+      if (!isLocalProvider) anlas.refresh();
+    },
+    activeProvider,
+  );
   const [tab, setTab] = useState<Tab>('editor');
   const [disclaimerScrollPending, setDisclaimerScrollPending] = useState(false);
   const lastWorkbenchTabRef = useRef<'editor' | 'generate'>('editor');
@@ -181,6 +208,7 @@ export default function App({ onResetAll }: { onResetAll: () => void }) {
     capture: () => ({
       characterNegativePrompt: settingsRef.current.characterNegativePrompt,
       generation: { ...generationRef.current },
+      provider: settingsRef.current.generationProvider,
     }),
     restore: (extras) => {
       if (extras.characterNegativePrompt !== undefined) {
@@ -198,6 +226,7 @@ export default function App({ onResetAll }: { onResetAll: () => void }) {
   const editorCommands = useEditorCommands({
     dispatch,
     setActiveId: presets.setActiveId,
+    provider: settings.generationProvider,
   });
   // 辞書・プリセット・設定と同時に置き換える経路。履歴は描画を待たずに捨てる。
   // 描画前の Ctrl+Z が、読み込み前の作業状態だけを戻すのを防ぐ。
@@ -231,6 +260,10 @@ export default function App({ onResetAll }: { onResetAll: () => void }) {
     characterPrompts,
     negativePrompt,
   } = useDerivedPrompts(workspace, settings.weightSyntax);
+  const localPrompt = useMemo(
+    () => buildLocalPromptFromWorkspace(workspace, settings.localModel),
+    [workspace, settings.localModel],
+  );
 
   const copy = useCallback(
     async (text: string, label: string) => {
@@ -258,7 +291,7 @@ export default function App({ onResetAll }: { onResetAll: () => void }) {
     dispatch: replaceWithoutHistory,
     settings,
     updateSettings,
-    generation,
+    generation: effectiveGeneration,
     updateGeneration,
     commitAll: tabSync.commitAll,
   });
@@ -380,10 +413,11 @@ export default function App({ onResetAll }: { onResetAll: () => void }) {
     basePrompt,
     characterPrompts,
     negativePrompt,
+    localPrompt,
     settings,
-    generation,
-    activeReferences: inpaint.activeSession ? [] : referenceImage.activeItems,
-    activeInpaint: inpaint.activeSession,
+    generation: effectiveGeneration,
+    activeReferences: isLocalProvider || inpaint.activeSession ? [] : referenceImage.activeItems,
+    activeInpaint: isLocalProvider ? null : inpaint.activeSession,
     show,
     onOpenSettings: openSettings,
     // チュートリアル中は練習用サンドボックスだけを操作させる。実生成の
@@ -400,7 +434,7 @@ export default function App({ onResetAll }: { onResetAll: () => void }) {
     workspace,
     presets,
     settings,
-    generation,
+    generation: effectiveGeneration,
     dictionaryEntries: dictionary.entries,
     dispatch,
     onApplyPromptImport: editorCommands.applyPromptImport,
@@ -421,6 +455,18 @@ export default function App({ onResetAll }: { onResetAll: () => void }) {
   );
   const handleNsfwModelChange = useCallback(
     (nsfwModel: NsfwModelId) => updateSettings({ nsfwModel }),
+    [updateSettings],
+  );
+  const handleGenerationProviderChange = useCallback(
+    (generationProvider: GenerationProviderId) => updateSettings({ generationProvider }),
+    [updateSettings],
+  );
+  const handleSdServerUrlChange = useCallback(
+    (sdServerUrl: string) => updateSettings({ sdServerUrl }),
+    [updateSettings],
+  );
+  const handleLocalModelChange = useCallback(
+    (localModel: LocalPromptModel) => updateSettings({ localModel }),
     [updateSettings],
   );
   const handleSyntaxChange = useCallback(
@@ -481,11 +527,15 @@ export default function App({ onResetAll }: { onResetAll: () => void }) {
       characterNegative: settings.characterNegativePrompt,
       onCharacterNegativeChange: handleCharacterNegativeChange,
       settingsReady,
-      generation,
+      generation: effectiveGeneration,
       onGenerationChange: updateGeneration,
       onClearSeed: handleClearSeed,
+      provider: settings.generationProvider,
+      localModel: settings.localModel,
+      sdServerUrl: settings.sdServerUrl,
+      localPrompt,
       token,
-      anlas,
+      anlas: isLocalProvider ? undefined : anlas,
       generator,
       blocker,
       onGenerate: startGenerate,
@@ -519,10 +569,15 @@ export default function App({ onResetAll }: { onResetAll: () => void }) {
       settings.characterNegativePrompt,
       handleCharacterNegativeChange,
       settingsReady,
-      generation,
+      effectiveGeneration,
       updateGeneration,
       handleClearSeed,
+      settings.generationProvider,
+      settings.localModel,
+      settings.sdServerUrl,
+      localPrompt,
       token,
+      isLocalProvider,
       anlas,
       generator,
       blocker,
@@ -606,7 +661,7 @@ export default function App({ onResetAll }: { onResetAll: () => void }) {
         </nav>
         <div className="header-actions" data-occludes>
           <SeedLock seed={activeGeneration.seed} onClearSeed={workbenchSession.generation.onClearSeed} />
-          <AnlasBalance anlas={anlas} />
+          {!isLocalProvider && <AnlasBalance anlas={anlas} />}
           <button
             type="button"
             className="tab tab-settings"
@@ -670,10 +725,16 @@ export default function App({ onResetAll }: { onResetAll: () => void }) {
             <Suspense fallback={<ScreenLoadingFallback />}>
               <SettingsView
                 token={activeToken}
-                anlas={tutorialActive ? undefined : anlas}
+                anlas={tutorialActive || isLocalProvider ? undefined : anlas}
                 notify={show}
                 theme={settings.theme}
                 onThemeChange={tutorialActive ? noop : handleThemeChange}
+                generationProvider={settings.generationProvider}
+                onGenerationProviderChange={tutorialActive ? noop : handleGenerationProviderChange}
+                sdServerUrl={settings.sdServerUrl}
+                onSdServerUrlChange={tutorialActive ? noop : handleSdServerUrlChange}
+                localModel={settings.localModel}
+                onLocalModelChange={tutorialActive ? noop : handleLocalModelChange}
                 nsfwCheckEnabled={settings.nsfwCheckEnabled}
                 onNsfwCheckEnabledChange={tutorialActive ? noop : handleNsfwCheckEnabledChange}
                 nsfwModel={settings.nsfwModel}
@@ -710,6 +771,7 @@ export default function App({ onResetAll }: { onResetAll: () => void }) {
             <PromptImportDialog
               source={promptImport.promptSource}
               entries={dictionary.entries}
+              provider={settings.generationProvider}
               onCancel={promptImport.closePromptImport}
               onApply={promptImport.applyPrompt}
             />
