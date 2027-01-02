@@ -1,12 +1,12 @@
-import { lazy, Suspense, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, type ReactNode, useCallback, useEffect, useMemo, useRef } from 'react';
 import { AnlasBalance } from './components/AnlasBalance';
 import { AppErrorBanners } from './components/AppErrorBanners';
-import type { DockTabSignal } from './components/GenerateDock';
 import { Workbench } from './components/Workbench';
 import { LatestPreview } from './components/LatestPreview';
 import { SeedLock } from './components/SeedLock';
 import { ChunkErrorBoundary } from './components/ChunkErrorBoundary';
 import { TutorialOverlayError, TutorialOverlayLoading } from './components/TutorialOverlayFallback';
+import { useAppNavigation } from './hooks/useAppNavigation';
 import { useDictionary } from './hooks/useDictionary';
 import { useEditorCommands } from './hooks/useEditorCommands';
 import { useHeaderHeight } from './hooks/useHeaderHeight';
@@ -59,8 +59,6 @@ function ScreenLoadingFallback() {
     </section>
   );
 }
-
-type Tab = 'editor' | 'generate' | 'dictionary' | 'settings';
 
 const noop = () => {};
 const noopAsync = async () => {};
@@ -138,15 +136,21 @@ export default function App({ onResetAll }: { onResetAll: () => void }) {
     },
     activeProvider,
   );
-  const [tab, setTab] = useState<Tab>('editor');
-  const [disclaimerScrollPending, setDisclaimerScrollPending] = useState(false);
-  const lastWorkbenchTabRef = useRef<'editor' | 'generate'>('editor');
-  const selectTab = useCallback((next: Tab) => {
-    if (next === 'editor' || next === 'generate') {
-      lastWorkbenchTabRef.current = next;
-    }
-    setTab(next);
-  }, []);
+  const {
+    tab,
+    disclaimerScrollPending,
+    dockCollapse,
+    dockOpenTab,
+    selectTab,
+    openEditor,
+    openSettings,
+    toggleSettings,
+    openDictionary,
+    openDisclaimer,
+    consumeDisclaimerScroll,
+    openReferenceTab,
+    collapseDock,
+  } = useAppNavigation();
   const tutorialOverlay = useTutorialOverlay(selectTab);
   // ?tutorial=1 で直接オーバーレイ起動できる。初回レンダーから effect 実行前までの間も
   // 初回案内や本番生成ショートカットが先に走らないよう pending 状態を保持する。
@@ -168,8 +172,6 @@ export default function App({ onResetAll }: { onResetAll: () => void }) {
     }
   }, [startTutorialOverlay]);
   useWindowScrollMemory(tab);
-  const [dockCollapse, setDockCollapse] = useState(0);
-  const [dockOpenTab, setDockOpenTab] = useState<DockTabSignal>({ tab: 'prompt', seq: 0 });
   const settingsRef = useRef(settings);
   const generationRef = useRef(generation);
   const workspaceRef = useRef(workspace);
@@ -224,7 +226,6 @@ export default function App({ onResetAll }: { onResetAll: () => void }) {
     tagUndo.discardHistory();
     rawDispatch(action);
   }, [rawDispatch, tagUndo.discardHistory]);
-  const openEditor = useCallback(() => selectTab('editor'), [selectTab]);
   const firstRunReady = dictionary.loaded && !dictionary.error &&
     [persistence, settingsPersistence, generationPersistence, ...presets.persistence].every((state) => state.loaded && !state.error);
   const hasExistingData = useMemo(
@@ -285,20 +286,6 @@ export default function App({ onResetAll }: { onResetAll: () => void }) {
     updateGeneration,
     commitAll: tabSync.commitAll,
   });
-  const openSettings = useCallback(() => setTab('settings'), []);
-  const openDisclaimer = useCallback(() => {
-    setTab('settings');
-    setDisclaimerScrollPending(true);
-  }, []);
-  const consumeDisclaimerScroll = useCallback(() => setDisclaimerScrollPending(false), []);
-  const toggleSettings = useCallback(() => {
-    setTab((current) => (current === 'settings' ? lastWorkbenchTabRef.current : 'settings'));
-  }, []);
-  const openDictionary = useCallback(() => setTab('dictionary'), []);
-  const openReferenceTab = useCallback(() => {
-    setTab((current) => (current === 'editor' || current === 'generate' ? current : 'generate'));
-    setDockOpenTab((prev) => ({ tab: 'reference', seq: prev.seq + 1 }));
-  }, []);
   const handleUseAsReference = useCallback(
     async (image: GeneratedImage) => {
       const ok = await referenceImage.addFromBlob(image.blob, `生成画像（シード ${image.seed}）`);
@@ -307,9 +294,6 @@ export default function App({ onResetAll }: { onResetAll: () => void }) {
     },
     [referenceImage.addFromBlob, openReferenceTab, show],
   );
-  const collapseDock = useCallback(() => {
-    setDockCollapse((n) => n + 1);
-  }, []);
 
   const {
     handleConfirmInpaint,
